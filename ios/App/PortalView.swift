@@ -409,7 +409,7 @@ private struct ShareRowView: View {
     let onDelete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(share.slug)
@@ -486,7 +486,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -500,7 +500,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -538,7 +538,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -580,9 +580,8 @@ private struct ShareRowView: View {
                 .accessibilityLabel("Delete \(share.slug)")
                 }
             }
-            .padding(.top, 2)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contextMenu {
             Button(action: onCopy) { Label("Copy Link", systemImage: "doc.on.doc") }
             Button(action: onView) { Label("View", systemImage: "arrow.up.right.square") }
