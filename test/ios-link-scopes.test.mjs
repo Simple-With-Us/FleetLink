@@ -5,7 +5,7 @@ const model = readFileSync(new URL('../ios/Shared/PortalModel.swift', import.met
 const view = readFileSync(new URL('../ios/App/PortalView.swift', import.meta.url), 'utf8');
 test('iOS exposes only permission-bounded scopes, not admin all', () => {
   assert.match(model, /case mine, teams, bots/);
-  assert.match(view, /Picker\("Show links", selection: \$portalManager.scope\)/);
+  assert.match(view, /Picker\("Show links from", selection: \$portalManager.scope\)/);
   assert.match(view, /\.onChange\(of: portalManager.scope\)/);
   assert.doesNotMatch(model, /scope=all/);
 });
@@ -38,4 +38,13 @@ test('refresh retains only same-context cache, bounds pages and preserves domain
  assert.match(model, /pageCount <= 100/);
  assert.match(model, /catch let error as PortalError/);
  assert.match(model, /errorMessage = error.errorDescription/);
+});
+
+test('scope titles read after "Show links from" and the summary is one compact line', () => {
+  assert.match(model, /case \.mine: return "Just me"/);
+  assert.match(model, /case \.teams: return "My teams"/);
+  assert.match(model, /case \.bots: return "My bots"/);
+  assert.match(view, /analyticsSummaryLine/);
+  assert.doesNotMatch(view, /Text\("At a glance"\)/);
+  assert.doesNotMatch(view, /LazyVGrid[^]*StatCard\(\s*title: "Links"/);
 });

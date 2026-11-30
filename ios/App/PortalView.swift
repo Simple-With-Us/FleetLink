@@ -148,13 +148,13 @@ public struct PortalView: View {
             List {
                 errorMessageBanner
                 Section {
-                    Picker("Show links", selection: $portalManager.scope) {
+                    Picker("Show links from", selection: $portalManager.scope) {
                         ForEach(PortalShareScope.allCases) { scope in
                             Text(scope.title).tag(scope)
                         }
                     }
                     .accessibilityIdentifier("links.scope")
-                    Text("Team links follow your membership. My bots shows only bots you manage.")
+                    Text("Teams follow your membership. Bots are the ones you manage.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -189,44 +189,14 @@ public struct PortalView: View {
     @ViewBuilder
     private var analyticsSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("At a glance")
-                    .font(.caption.bold())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(analyticsSummaryLine)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    StatCard(
-                        title: "Links",
-                        value: "\(portalManager.analytics.totalShares)",
-                        systemImage: "link.circle.fill",
-                        color: .blue
-                    )
-
-                    StatCard(
-                        title: "Storage",
-                        value: portalManager.analytics.formattedTotalBytes,
-                        systemImage: "internaldrive.fill",
-                        color: .purple
-                    )
-
-                    StatCard(
-                        title: "Short links",
-                        value: "\(portalManager.analytics.totalRedirects)",
-                        systemImage: "arrow.triangle.turn.up.right.circle.fill",
-                        color: .green
-                    )
-
-                    StatCard(
-                        title: "Files",
-                        value: "\(portalManager.analytics.totalFileShares)",
-                        systemImage: "doc.fill",
-                        color: .orange
-                    )
-                }
+                    .accessibilityIdentifier("links.summary")
 
                 if portalManager.analytics.expiringSoonCount > 0 {
-                    HStack {
+                    HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.clock.fill")
                             .foregroundColor(.orange)
                             .accessibilityHidden(true)
@@ -234,11 +204,14 @@ public struct PortalView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                    .padding(.top, 4)
                 }
             }
-            .padding(.vertical, 6)
         }
+    }
+
+    private var analyticsSummaryLine: String {
+        let a = portalManager.analytics
+        return "\(a.totalShares) \(a.totalShares == 1 ? "link" : "links") · \(a.formattedTotalBytes) · \(a.totalRedirects) short · \(a.totalFileShares) \(a.totalFileShares == 1 ? "file" : "files")"
     }
 
     @ViewBuilder
@@ -424,37 +397,6 @@ public struct PortalView: View {
             _ = await portalManager.extendShare(slug: share.slug, days: days, host: serverHost, token: activeToken)
             isRenewing[share.slug] = false
         }
-    }
-}
-
-private struct StatCard: View {
-    let title: String
-    let value: String
-    let systemImage: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: systemImage)
-                    .foregroundColor(color)
-                    .font(.subheadline)
-                Spacer()
-            }
-            Text(value)
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(10)
-        .background(Color(UIColor.secondarySystemGroupedBackground))
-        .cornerRadius(12)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(value)")
     }
 }
 

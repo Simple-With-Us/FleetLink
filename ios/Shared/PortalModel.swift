@@ -286,7 +286,7 @@ public enum PortalShareScope: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .mine: return "My links"
+        case .mine: return "Just me"
         case .teams: return "My teams"
         case .bots: return "My bots"
         }
