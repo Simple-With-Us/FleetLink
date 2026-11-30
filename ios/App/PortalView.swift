@@ -22,7 +22,6 @@ public struct PortalView: View {
     @State private var shareToExtend: PortalShare? = nil
     @State private var showExtendDialog: Bool = false
     @State private var shareToManage: PortalShare? = nil
-    @State private var showManageSheet: Bool = false
 
     enum ShareFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -105,16 +104,14 @@ public struct PortalView: View {
             } message: { _ in
                 Text("Choose a duration from today.")
             }
-            .sheet(isPresented: $showManageSheet) {
-                if let share = shareToManage {
-                    ShareManageSheet(
-                        share: share,
-                        portalManager: portalManager,
-                        serverHost: serverHost,
-                        token: activeToken,
-                        onDismiss: { showManageSheet = false }
-                    )
-                }
+            .sheet(item: $shareToManage) { share in
+                ShareManageSheet(
+                    share: share,
+                    portalManager: portalManager,
+                    serverHost: serverHost,
+                    token: activeToken,
+                    onDismiss: { shareToManage = nil }
+                )
             }
             .task {
                 if portalManager.shares.isEmpty {
@@ -148,13 +145,13 @@ public struct PortalView: View {
             List {
                 errorMessageBanner
                 Section {
-                    Picker("Show links", selection: $portalManager.scope) {
+                    Picker("Show links from", selection: $portalManager.scope) {
                         ForEach(PortalShareScope.allCases) { scope in
                             Text(scope.title).tag(scope)
                         }
                     }
                     .accessibilityIdentifier("links.scope")
-                    Text("Team links follow your membership. My bots shows only bots you manage.")
+                    Text("Teams follow your membership. Bots are the ones you manage.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -189,44 +186,14 @@ public struct PortalView: View {
     @ViewBuilder
     private var analyticsSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("At a glance")
-                    .font(.caption.bold())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(analyticsSummaryLine)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
-
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    StatCard(
-                        title: "Links",
-                        value: "\(portalManager.analytics.totalShares)",
-                        systemImage: "link.circle.fill",
-                        color: .blue
-                    )
-
-                    StatCard(
-                        title: "Storage",
-                        value: portalManager.analytics.formattedTotalBytes,
-                        systemImage: "internaldrive.fill",
-                        color: .purple
-                    )
-
-                    StatCard(
-                        title: "Short links",
-                        value: "\(portalManager.analytics.totalRedirects)",
-                        systemImage: "arrow.triangle.turn.up.right.circle.fill",
-                        color: .green
-                    )
-
-                    StatCard(
-                        title: "Files",
-                        value: "\(portalManager.analytics.totalFileShares)",
-                        systemImage: "doc.fill",
-                        color: .orange
-                    )
-                }
+                    .accessibilityIdentifier("links.summary")
 
                 if portalManager.analytics.expiringSoonCount > 0 {
-                    HStack {
+                    HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.clock.fill")
                             .foregroundColor(.orange)
                             .accessibilityHidden(true)
@@ -234,11 +201,14 @@ public struct PortalView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                    .padding(.top, 4)
                 }
             }
-            .padding(.vertical, 6)
         }
+    }
+
+    private var analyticsSummaryLine: String {
+        let a = portalManager.analytics
+        return "\(a.totalShares) \(a.totalShares == 1 ? "link" : "links") · \(a.formattedTotalBytes) · \(a.totalRedirects) short · \(a.totalFileShares) \(a.totalFileShares == 1 ? "file" : "files")"
     }
 
     @ViewBuilder
@@ -316,7 +286,6 @@ public struct PortalView: View {
                         },
                         onManageAccess: {
                             shareToManage = share
-                            showManageSheet = true
                         },
                         onDelete: {
                             shareToDelete = share
@@ -427,37 +396,6 @@ public struct PortalView: View {
     }
 }
 
-private struct StatCard: View {
-    let title: String
-    let value: String
-    let systemImage: String
-    let color: Color
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: systemImage)
-                    .foregroundColor(color)
-                    .font(.subheadline)
-                Spacer()
-            }
-            Text(value)
-                .font(.title2.bold())
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(10)
-        .background(Color(UIColor.secondarySystemGroupedBackground))
-        .cornerRadius(12)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title), \(value)")
-    }
-}
-
 private struct ShareRowView: View {
     let share: PortalShare
     let copiedSlug: String?
@@ -471,14 +409,15 @@ private struct ShareRowView: View {
     let onDelete: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(share.slug)
-                            .font(.headline)
-                            .foregroundColor(.primary)
+                    Text(share.slug)
+                        .font(.headline)
+                        .foregroundColor(.primary)
 
+                    // Badges share the size/URL line so they never crowd the slug.
+                    HStack(spacing: 6) {
                         if share.isRedirect {
                             Text("Short link")
                                 .font(.caption2.bold())
@@ -521,39 +460,21 @@ private struct ShareRowView: View {
                                 .foregroundColor(.secondary)
                                 .cornerRadius(6)
                         }
-                    }
 
-                    if let target = share.target_url {
-                        Text("↳ \(target)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text(share.formattedBytes)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                // Expiration badge
-                VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "clock")
-                            .font(.caption2)
-                        Text(share.timeRemainingString)
-                            .font(.caption2.bold())
-                    }
-                    .foregroundStyle(share.isExpiringSoon ? Color.orange : Color.secondary)
-                    .accessibilityLabel(share.isExpiringSoon ? "Expires soon.\u{00A0} \(share.timeRemainingString)" : share.timeRemainingString)
-
-                    if let renewals = share.renewals_used, renewals > 0 {
-                        Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        if let target = share.target_url {
+                            Text("↳ \(target)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        } else {
+                            Text(share.formattedBytes)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
+
             }
 
             // Action Buttons
@@ -565,7 +486,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -579,7 +500,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -617,7 +538,7 @@ private struct ShareRowView: View {
                     }
                     .font(.caption.bold())
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3)
                     .background(Color(UIColor.secondarySystemFill))
                     .cornerRadius(8)
                 }
@@ -626,6 +547,25 @@ private struct ShareRowView: View {
                 }
 
                 Spacer()
+
+                // Expiration sits next to the delete button so slugs keep the full row width.
+                VStack(alignment: .trailing, spacing: 2) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock")
+                            .font(.caption2)
+                        Text(share.timeRemainingString)
+                            .font(.caption2.bold())
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(share.isExpiringSoon ? Color.orange : Color.secondary)
+                    .accessibilityLabel(share.isExpiringSoon ? "Expires soon.\u{00A0} \(share.timeRemainingString)" : share.timeRemainingString)
+
+                    if let renewals = share.renewals_used, renewals > 0 {
+                        Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 if share.can_manage == true {
                 Button(action: onDelete) {
@@ -640,9 +580,8 @@ private struct ShareRowView: View {
                 .accessibilityLabel("Delete \(share.slug)")
                 }
             }
-            .padding(.top, 2)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
         .contextMenu {
             Button(action: onCopy) { Label("Copy Link", systemImage: "doc.on.doc") }
             Button(action: onView) { Label("View", systemImage: "arrow.up.right.square") }
