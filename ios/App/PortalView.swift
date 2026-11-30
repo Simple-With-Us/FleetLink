@@ -22,7 +22,6 @@ public struct PortalView: View {
     @State private var shareToExtend: PortalShare? = nil
     @State private var showExtendDialog: Bool = false
     @State private var shareToManage: PortalShare? = nil
-    @State private var showManageSheet: Bool = false
 
     enum ShareFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -105,16 +104,14 @@ public struct PortalView: View {
             } message: { _ in
                 Text("Choose a duration from today.")
             }
-            .sheet(isPresented: $showManageSheet) {
-                if let share = shareToManage {
-                    ShareManageSheet(
-                        share: share,
-                        portalManager: portalManager,
-                        serverHost: serverHost,
-                        token: activeToken,
-                        onDismiss: { showManageSheet = false }
-                    )
-                }
+            .sheet(item: $shareToManage) { share in
+                ShareManageSheet(
+                    share: share,
+                    portalManager: portalManager,
+                    serverHost: serverHost,
+                    token: activeToken,
+                    onDismiss: { shareToManage = nil }
+                )
             }
             .task {
                 if portalManager.shares.isEmpty {
@@ -289,7 +286,6 @@ public struct PortalView: View {
                         },
                         onManageAccess: {
                             shareToManage = share
-                            showManageSheet = true
                         },
                         onDelete: {
                             shareToDelete = share

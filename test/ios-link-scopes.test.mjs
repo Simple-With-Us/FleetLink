@@ -48,3 +48,9 @@ test('scope titles read after "Show links from" and the summary is one compact l
   assert.doesNotMatch(view, /Text\("At a glance"\)/);
   assert.doesNotMatch(view, /LazyVGrid[^]*StatCard\(\s*title: "Links"/);
 });
+
+test('Share & Access sheet is item-driven so it never opens blank', () => {
+  assert.match(view, /\.sheet\(item: \$shareToManage\)/);
+  assert.doesNotMatch(view, /showManageSheet/);
+  assert.match(view, /onDismiss: \{ shareToManage = nil \}/);
+});
