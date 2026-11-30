@@ -60,3 +60,8 @@ test('expiry label sits beside the delete button, not beside the slug', () => {
   assert.match(row, /Expiration sits next to the delete button/);
   assert.doesNotMatch(view, /\/\/ Expiration badge/);
 });
+
+test('badges share the size/URL line, slug has its own line', () => {
+  assert.match(view, /Badges share the size\/URL line/);
+  assert.doesNotMatch(view, /HStack\(spacing: 6\) \{\n\s+Text\(share\.slug\)/);
+});

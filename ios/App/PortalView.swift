@@ -412,11 +412,12 @@ private struct ShareRowView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(share.slug)
-                            .font(.headline)
-                            .foregroundColor(.primary)
+                    Text(share.slug)
+                        .font(.headline)
+                        .foregroundColor(.primary)
 
+                    // Badges share the size/URL line so they never crowd the slug.
+                    HStack(spacing: 6) {
                         if share.isRedirect {
                             Text("Short link")
                                 .font(.caption2.bold())
@@ -459,17 +460,18 @@ private struct ShareRowView: View {
                                 .foregroundColor(.secondary)
                                 .cornerRadius(6)
                         }
-                    }
 
-                    if let target = share.target_url {
-                        Text("↳ \(target)")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                    } else {
-                        Text(share.formattedBytes)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        if let target = share.target_url {
+                            Text("↳ \(target)")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        } else {
+                            Text(share.formattedBytes)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
 
