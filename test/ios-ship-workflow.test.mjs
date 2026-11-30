@@ -105,8 +105,13 @@ test("the ship goes through the fleet script with notes and manual signing, and 
 });
 
 test("the job runs on a hosted macOS runner, never a PR-check Mac runner", () => {
-  assert.match(active, /runs-on: macos-latest/);
+  assert.match(active, /runs-on: xcode-27/);
   assert.doesNotMatch(active, /self-hosted|trading-live-mac-ci/);
+});
+
+test("the ship job builds with the stable Xcode 27 SDK that Apple requires from April 2027", () => {
+  assert.match(active, /DEVELOPER_DIR: \/Applications\/Xcode_27\.2\.app\/Contents\/Developer/);
+  assert.doesNotMatch(active, /Xcode-beta/);
 });
 
 test("the wrapper ships FleetLink through the pinned in-repo fleet script", () => {
