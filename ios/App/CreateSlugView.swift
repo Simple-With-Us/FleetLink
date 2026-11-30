@@ -413,6 +413,8 @@ public struct CreateSlugView: View {
     }
 
     private var isFormValid: Bool {
+        // Team chosen but no team picked (e.g. teams failed to load): don't silently send a personal share.
+        guard !isTeam || !selectedTeamId.isEmpty else { return false }
         switch creationMode {
         case .redirect:
             return !targetURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -450,6 +452,7 @@ public struct CreateSlugView: View {
                     description: descriptionToUse,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
+                    personal: teamToUse == nil,
                     domain: selectedDomain,
                     host: host,
                     token: activeToken
@@ -471,6 +474,7 @@ public struct CreateSlugView: View {
                     preview: previewFile?.part,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
+                    personal: teamToUse == nil,
                     domain: selectedDomain,
                     host: host,
                     token: activeToken
@@ -486,6 +490,7 @@ public struct CreateSlugView: View {
                     preview: previewFile?.part,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
+                    personal: teamToUse == nil,
                     domain: selectedDomain,
                     host: host,
                     token: activeToken

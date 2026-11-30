@@ -21,3 +21,10 @@ test('team choice is sent for short links, notes and file uploads', () => {
 test('Personal sends no team fields', () => {
   assert.match(view, /let teamToUse: String\? = \(isTeam && !selectedTeamId\.isEmpty\) \? selectedTeamId : nil/);
 });
+
+test('Personal is asserted explicitly and a Team choice needs a team', () => {
+  assert.match(model, /else if personal \{ payload\["personal"\] = "true" \}/);
+  assert.match(model, /else if personal \{ addField\("personal", "true"\) \}/);
+  assert.equal((view.match(/personal: teamToUse == nil,/g) || []).length, 3);
+  assert.match(view, /guard !isTeam \|\| !selectedTeamId\.isEmpty else \{ return false \}/);
+});
