@@ -19,7 +19,9 @@ final class PortalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Extend Expiry…"].exists)
         XCTAssertFalse(app.buttons["Rename"].exists)
         XCTAssertFalse(app.buttons["Share & Access…"].exists)
-        app.tap(); app.swipeDown()
+        // Dismiss the menu from the far-left edge: the center now lands on a compact row, not empty space.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+        app.swipeDown(); app.swipeDown()
         app.buttons["links.scope"].tap(); app.buttons["My bots"].tap(); app.swipeUp()
         XCTAssertTrue(app.staticTexts["managed-bot"].waitForExistence(timeout: 5))
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.lifetime = .keepAlways; add(attachment)
