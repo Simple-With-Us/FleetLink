@@ -6,7 +6,7 @@ const model = readFileSync(new URL('../ios/Shared/PortalModel.swift', import.met
 const view = readFileSync(new URL('../ios/App/CreateSlugView.swift', import.meta.url), 'utf8');
 
 test('New link screen lets the user pick Personal or a team and its access', () => {
-  assert.match(view, /Picker\("Who owns it", selection: \$isTeam\)/);
+  assert.match(view, /Picker\("Who owns it", selection: \$destination\)/);
   assert.match(view, /Picker\("Team Permissions", selection: \$teamAccess\)/);
   assert.match(view, /fetchTeams\(host: serverHost/);
 });
@@ -25,6 +25,6 @@ test('Personal sends no team fields', () => {
 test('Personal is asserted explicitly and a Team choice needs a team', () => {
   assert.match(model, /else if personal \{ payload\["personal"\] = "true" \}/);
   assert.match(model, /else if personal \{ addField\("personal", "true"\) \}/);
-  assert.equal((view.match(/personal: teamToUse == nil,/g) || []).length, 3);
+  assert.equal((view.match(/personal: destination == "personal",/g) || []).length, 3);
   assert.match(view, /guard !isTeam \|\| !selectedTeamId\.isEmpty else \{ return false \}/);
 });

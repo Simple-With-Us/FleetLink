@@ -21,7 +21,8 @@ public struct CreateSlugView: View {
     @State private var selectedTTLSeconds: Int = 15552000
     @State private var password: String = ""
     @State private var selectedDomain: String = "fleetlink.online"
-    @State private var isTeam: Bool = false
+    @State private var destination: String = "default"
+    private var isTeam: Bool { destination == "team" }
     @State private var selectedTeamId: String = ""
     @State private var teamAccess: String = "edit"
     @State private var pendingFiles: [PendingFile] = []
@@ -262,9 +263,10 @@ public struct CreateSlugView: View {
                         }
 
                         Section {
-                            Picker("Who owns it", selection: $isTeam) {
-                                Text("Personal").tag(false)
-                                Text("Team").tag(true)
+                            Picker("Who owns it", selection: $destination) {
+                                Text("Default").tag("default")
+                                Text("Personal").tag("personal")
+                                Text("Team").tag("team")
                             }
                             .pickerStyle(.segmented)
                             if isTeam {
@@ -287,7 +289,7 @@ public struct CreateSlugView: View {
                         } header: {
                             Text("Personal or team")
                         } footer: {
-                            Text("Personal stays private to you and your fleet agents.\u{00A0} Team shows it to everyone on the team.")
+                            Text("Default uses your account's default destination.\u{00A0} Personal stays private to you and your fleet agents.\u{00A0} Team shows it to everyone on the team.")
                                 .font(.caption)
                         }
 
@@ -452,7 +454,7 @@ public struct CreateSlugView: View {
                     description: descriptionToUse,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
-                    personal: teamToUse == nil,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
                     token: activeToken
@@ -474,7 +476,7 @@ public struct CreateSlugView: View {
                     preview: previewFile?.part,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
-                    personal: teamToUse == nil,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
                     token: activeToken
@@ -490,7 +492,7 @@ public struct CreateSlugView: View {
                     preview: previewFile?.part,
                     teamId: teamToUse,
                     teamAccess: accessToUse,
-                    personal: teamToUse == nil,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
                     token: activeToken
