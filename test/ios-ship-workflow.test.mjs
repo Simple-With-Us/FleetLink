@@ -105,7 +105,7 @@ test("the ship goes through the fleet script with notes and manual signing, and 
 });
 
 test("the job runs on a hosted macOS runner, never a PR-check Mac runner", () => {
-  const labels = [...active.matchAll(/^\s*runs-on: (\S+)\s*$/gm)].map((m) => m[1]);
+  const labels = [...active.matchAll(/^\s*runs-on:\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\s+#.*$/, '').trim());
   assert.ok(labels.length > 0, "the workflow declares a runner");
   for (const label of labels) {
     assert.match(label, /^(ubuntu-latest|macos-latest|macos-\d+(?:-\w+)?|xcode-\d+(?:\.\d+)?)$/, "hosted-label allowlist");
