@@ -105,8 +105,13 @@ test("the ship goes through the fleet script with notes and manual signing, and 
 });
 
 test("the job runs on a hosted macOS runner, never a PR-check Mac runner", () => {
+  const labels = [...active.matchAll(/^\s*runs-on:\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\s+#.*$/, '').trim());
+  assert.ok(labels.length > 0, "the workflow declares a runner");
+  for (const label of labels) {
+    assert.match(label, /^(ubuntu-latest|macos-latest|macos-\d+(?:-\w+)?|xcode-\d+(?:\.\d+)?)$/, "hosted-label allowlist");
+  }
   assert.match(active, /runs-on: xcode-27/);
-  assert.doesNotMatch(active, /self-hosted|trading-live-mac-ci/);
+  assert.doesNotMatch(active, /self-hosted|trading-live-mac-ci|trading-live-mac|actions-runner/);
 });
 
 test("the ship job builds with the stable Xcode 27 SDK that Apple requires from April 2027", () => {
