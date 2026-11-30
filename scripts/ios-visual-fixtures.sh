@@ -7,9 +7,30 @@ mkdir -p "$out/screenshots"
 cd ios
 xcodegen generate
 xcodebuild -project FleetLink.xcodeproj -scheme FleetLink -destination 'generic/platform=iOS Simulator' -derivedDataPath "$out/build" -configuration Debug CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- 'OTHER_SWIFT_FLAGS=$(inherited) -DFLEETLINK_VISUAL_FIXTURE' build > "$out/build.log" 2>&1 || { tail -100 "$out/build.log"; exit 1; }
-runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(next((x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x["name"].startswith("iOS")), ""))')
-device=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; print(next((x["identifier"] for x in json.load(sys.stdin)["devicetypes"] if x["name"]=="iPhone 16"), ""))')
-[[ -n "$runtime" && -n "$device" ]] || { echo "Required iOS runtime or iPhone 16 device type absent. Available inventory:"; xcrun simctl list; exit 1; }
+# Pair the newest available iOS runtime with a device type it actually
+# supports: prefer iPhone 16, else any iPhone the newest runtime supports.
+# Selecting a runtime and a device type independently breaks simctl create
+# when the newest runtime drops an older device family.
+pair=$(xcrun simctl list -j | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+rts=[r for r in d["runtimes"] if r.get("isAvailable") and r.get("name","").startswith("iOS")]
+def ver(r):
+    try: return tuple(int(p) for p in r.get("version","0").split("."))
+    except ValueError: return (0,)
+rts.sort(key=ver, reverse=True)
+for prefer_exact in (True, False):
+    for r in rts:
+        for t in r.get("supportedDeviceTypes", []):
+            n = t.get("name","")
+            if (prefer_exact and n == "iPhone 16") or (not prefer_exact and n.startswith("iPhone")):
+                print(r["identifier"])
+                print(t["identifier"])
+                sys.exit(0)
+')
+runtime=$(printf '%s\n' "$pair" | sed -n '1p')
+device=$(printf '%s\n' "$pair" | sed -n '2p')
+[[ -n "$runtime" && -n "$device" ]] || { echo "No available iOS runtime pairs with an iPhone device type. Available inventory:"; xcrun simctl list; exit 1; }
 udid=$(xcrun simctl create FleetLink-Visual "$device" "$runtime")
 trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
 xcrun simctl boot "$udid"
