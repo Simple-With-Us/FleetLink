@@ -26,7 +26,9 @@ name: iOS TestFlight
 # are set here as standing values.  A single run can be forced with the
 # force_ship dispatch input.
 #
-# RUNNER: macos-latest, same as Socratic-Trade, Congress.Trade and Usage-Monitor.
+# RUNNER: xcode-27 (GitHub-hosted macOS 27 image, Xcode 27.2 GA, iOS 27.2 SDK).  Apple
+# requires the iOS 27 SDK for uploads from April 2027 (ITMS-90725, OPS-1148).  The
+# default macos-latest image still builds with the iOS 26.x SDK.
 # The owned Mac is a beta host, and binaries built there are rejected by App
 # Store review as INVALID_BINARY even when TestFlight accepts them.
 #
@@ -167,10 +169,10 @@ jobs:
     name: TestFlight archive + upload
     needs: plan-build
     if: github.event.repository.fork == false
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       INFISICAL_PROJECT_ID: 7948d7ef-0f8d-4165-b2c6-8f8fc79049ac
       INFISICAL_ASC_PROJECT_ID: 8dae6d03-8f12-48b2-adf3-e5c1b881c8c5
       INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_UNIVERSAL_AUTH_CLIENT_ID || secrets.INFISICAL_CLIENT_ID }}
