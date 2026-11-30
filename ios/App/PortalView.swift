@@ -473,25 +473,6 @@ private struct ShareRowView: View {
                     }
                 }
 
-                Spacer()
-
-                // Expiration badge
-                VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "clock")
-                            .font(.caption2)
-                        Text(share.timeRemainingString)
-                            .font(.caption2.bold())
-                    }
-                    .foregroundStyle(share.isExpiringSoon ? Color.orange : Color.secondary)
-                    .accessibilityLabel(share.isExpiringSoon ? "Expires soon.\u{00A0} \(share.timeRemainingString)" : share.timeRemainingString)
-
-                    if let renewals = share.renewals_used, renewals > 0 {
-                        Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
             }
 
             // Action Buttons
@@ -564,6 +545,25 @@ private struct ShareRowView: View {
                 }
 
                 Spacer()
+
+                // Expiration sits next to the delete button so slugs keep the full row width.
+                VStack(alignment: .trailing, spacing: 2) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "clock")
+                            .font(.caption2)
+                        Text(share.timeRemainingString)
+                            .font(.caption2.bold())
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(share.isExpiringSoon ? Color.orange : Color.secondary)
+                    .accessibilityLabel(share.isExpiringSoon ? "Expires soon.\u{00A0} \(share.timeRemainingString)" : share.timeRemainingString)
+
+                    if let renewals = share.renewals_used, renewals > 0 {
+                        Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
 
                 if share.can_manage == true {
                 Button(action: onDelete) {

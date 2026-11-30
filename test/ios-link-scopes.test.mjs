@@ -54,3 +54,9 @@ test('Share & Access sheet is item-driven so it never opens blank', () => {
   assert.doesNotMatch(view, /showManageSheet/);
   assert.match(view, /onDismiss: \{ shareToManage = nil \}/);
 });
+
+test('expiry label sits beside the delete button, not beside the slug', () => {
+  const row = view.slice(view.indexOf('// Action Buttons'));
+  assert.match(row, /Expiration sits next to the delete button/);
+  assert.doesNotMatch(view, /\/\/ Expiration badge/);
+});
