@@ -8,6 +8,7 @@ public struct CreateSlugView: View {
     var onClose: () -> Void
 
     @EnvironmentObject private var session: SessionManager
+    private var activeToken: String { session.apiToken }
     @AppStorage("fleetlink_server_host") private var serverHost: String = "https://fleetlink.online"
 
     @State private var creationMode: CreationMode = .redirect
@@ -20,6 +21,10 @@ public struct CreateSlugView: View {
     @State private var selectedTTLSeconds: Int = 15552000
     @State private var password: String = ""
     @State private var selectedDomain: String = "fleetlink.online"
+    @State private var destination: String = "default"
+    private var isTeam: Bool { destination == "team" }
+    @State private var selectedTeamId: String = ""
+    @State private var teamAccess: String = "edit"
     @State private var pendingFiles: [PendingFile] = []
     @State private var previewFile: PendingFile?
     @State private var photoItems: [PhotosPickerItem] = []
@@ -258,6 +263,37 @@ public struct CreateSlugView: View {
                         }
 
                         Section {
+                            Picker("Who owns it", selection: $destination) {
+                                Text("Default").tag("default")
+                                Text("Personal").tag("personal")
+                                Text("Team").tag("team")
+                            }
+                            .pickerStyle(.segmented)
+                            if isTeam {
+                                if portalManager.teams.isEmpty {
+                                    Text("No teams available.\u{00A0} Create or join a team on the web dashboard.")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                } else {
+                                    Picker("Team", selection: $selectedTeamId) {
+                                        ForEach(portalManager.teams) { team in
+                                            Text(team.name).tag(team.id)
+                                        }
+                                    }
+                                    Picker("Team Permissions", selection: $teamAccess) {
+                                        Text("Can edit").tag("edit")
+                                        Text("View only").tag("view")
+                                    }
+                                }
+                            }
+                        } header: {
+                            Text("Personal or team")
+                        } footer: {
+                            Text("Default uses your account's default destination.\u{00A0} Personal stays private to you and your fleet agents.\u{00A0} Team shows it to everyone on the team.")
+                                .font(.caption)
+                        }
+
+                        Section {
                             Picker("How long it stays up", selection: $selectedTTLSeconds) {
                                 ForEach((creationMode == .redirect ? redirectTTLs : uploadTTLs).filter { $0.seconds > 0 || session.user?.isAdmin == true }) { opt in
                                     Text(opt.label).tag(opt.seconds)
@@ -321,6 +357,10 @@ public struct CreateSlugView: View {
                     selectedDomain = host
                 }
             }
+            .task {
+                await portalManager.fetchTeams(host: serverHost, token: activeToken)
+                if selectedTeamId.isEmpty { selectedTeamId = portalManager.teams.first?.id ?? "" }
+            }
             .onChange(of: selectedDomain) { _, newValue in
                 let next = "https://\(newValue)"
                 if serverHost != next { serverHost = next }
@@ -375,6 +415,8 @@ public struct CreateSlugView: View {
     }
 
     private var isFormValid: Bool {
+        // Team chosen but no team picked (e.g. teams failed to load): don't silently send a personal share.
+        guard !isTeam || !selectedTeamId.isEmpty else { return false }
         switch creationMode {
         case .redirect:
             return !targetURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -396,6 +438,8 @@ public struct CreateSlugView: View {
         let titleToUse = titleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : titleText.trimmingCharacters(in: .whitespacesAndNewlines)
         let descriptionToUse = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
         let host = "https://\(selectedDomain)"
+        let teamToUse: String? = (isTeam && !selectedTeamId.isEmpty) ? selectedTeamId : nil
+        let accessToUse: String? = teamToUse == nil ? nil : teamAccess
 
         Task {
             let result: Result<String, PortalError>
@@ -408,9 +452,12 @@ public struct CreateSlugView: View {
                     password: passToUse,
                     title: titleToUse,
                     description: descriptionToUse,
+                    teamId: teamToUse,
+                    teamAccess: accessToUse,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
-                    token: session.apiToken
+                    token: activeToken
                 )
             case .note:
                 let name = textFileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "notes.md" : textFileName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -427,9 +474,12 @@ public struct CreateSlugView: View {
                     title: titleToUse,
                     description: descriptionToUse,
                     preview: previewFile?.part,
+                    teamId: teamToUse,
+                    teamAccess: accessToUse,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
-                    token: session.apiToken
+                    token: activeToken
                 )
             case .files:
                 result = await portalManager.createUpload(
@@ -440,9 +490,12 @@ public struct CreateSlugView: View {
                     title: titleToUse,
                     description: descriptionToUse,
                     preview: previewFile?.part,
+                    teamId: teamToUse,
+                    teamAccess: accessToUse,
+                    personal: destination == "personal",
                     domain: selectedDomain,
                     host: host,
-                    token: session.apiToken
+                    token: activeToken
                 )
             }
 

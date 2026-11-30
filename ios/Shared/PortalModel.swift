@@ -286,7 +286,7 @@ public enum PortalShareScope: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .mine: return "My links"
+        case .mine: return "Just me"
         case .teams: return "My teams"
         case .bots: return "My bots"
         }
@@ -618,6 +618,9 @@ public final class PortalManager: ObservableObject {
         password: String? = nil,
         title: String? = nil,
         description: String? = nil,
+        teamId: String? = nil,
+        teamAccess: String? = nil,
+        personal: Bool = false,
         domain: String = "fleetlink.online",
         host: String = "https://fleetlink.online",
         token: String = ""
@@ -633,6 +636,7 @@ public final class PortalManager: ObservableObject {
         if let password = cleaned(password) { payload["password"] = password }
         if let title = cleaned(title) { payload["title"] = title }
         if let description = cleaned(description) { payload["description"] = description }
+        if let teamId = cleaned(teamId) { payload["team_id"] = teamId; payload["team_access"] = teamAccess ?? "edit" } else if personal { payload["personal"] = "true" }
         var request = authorizedRequest(url: url, method: "POST", token: token)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
@@ -648,6 +652,9 @@ public final class PortalManager: ObservableObject {
         title: String? = nil,
         description: String? = nil,
         preview: UploadPart? = nil,
+        teamId: String? = nil,
+        teamAccess: String? = nil,
+        personal: Bool = false,
         domain: String = "fleetlink.online",
         host: String = "https://fleetlink.online",
         token: String = ""
@@ -685,6 +692,7 @@ public final class PortalManager: ObservableObject {
         if let password = cleaned(password) { addField("password", password) }
         if let title = cleaned(title) { addField("title", title) }
         if let description = cleaned(description) { addField("description", description) }
+        if let teamId = cleaned(teamId) { addField("team_id", teamId); addField("team_access", teamAccess ?? "edit") } else if personal { addField("personal", "true") }
         body.append(Data("--\(boundary)--\r\n".utf8))
         request.httpBody = body
         return await finishCreate(request, host: apiHost, token: token)
