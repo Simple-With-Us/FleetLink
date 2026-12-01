@@ -536,9 +536,12 @@ export async function completeMultipartFile(env, principal, share, { path, uploa
     // The object is already at its final key.  Do not leave it there unrecorded or
     // over quota, and do not leave the upload row behind to fail every retry the same way.
     await deleteKeys(env, [key]).catch(() => {});
-    await run(env.DB, "DELETE FROM share_files WHERE share_id = ? AND path = ?", share.id, row.path).catch(() => {});
-    await recount(env, share.id).catch(() => {});
-    await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id).catch(() => {});
+    // One batch, so the file row and the upload row go together or not at all.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM share_files WHERE share_id = ? AND path = ?").bind(share.id, row.path),
+      env.DB.prepare("DELETE FROM multipart_uploads WHERE id = ?").bind(row.id)
+    ]).catch((cleanupErr) => console.error("multipart cleanup failed", cleanupErr));
+    await recount(env, share.id).catch((cleanupErr) => console.error("multipart recount failed", cleanupErr));
     throw err;
   }
   await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id);
