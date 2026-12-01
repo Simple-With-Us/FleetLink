@@ -53,6 +53,34 @@ curl -X PUT "https://fleetlink.online/notes/notes.md" \
 
 Over MCP: `https://fleetlink.online/mcp` with `Authorization: Bearer <API token>`.  See [`docs/mcp.md`](docs/mcp.md).
 
+### Large files (chunked uploads)
+
+The Cloudflare edge refuses any request body over ~100 MB before the worker runs, so a large file cannot go up in one request.  The dashboard, the iOS app, and the CLI switch to chunked uploads automatically for files of 64 MB and up: the file travels as 32 MB R2 multipart parts, each its own request.  Size limits still apply to the whole file and are checked against the declared size up front.
+
+The same flow is available over HTTPS:
+
+```bash
+# 1. Start: declares the total size; returns the upload id and part size.
+curl -X POST "https://fleetlink.online/api/shares/$SLUG/multipart/start/$PATH" \
+  -H "Authorization: Bearer $FLEETLINK_TOKEN" -H "Content-Type: application/json" \
+  -d '{"size": 734003200, "content_type": "video/mp4"}'
+# -> {"upload": {"upload_id": "...", "part_size": 33554432, ...}}
+
+# 2. Parts: PUT each chunk (numbered from 1), keep the etag from each reply.
+curl -X PUT "https://fleetlink.online/api/shares/$SLUG/multipart/part/$PATH?upload=$UPLOAD_ID&part=1" \
+  -H "Authorization: Bearer $FLEETLINK_TOKEN" -H "Content-Type: application/octet-stream" \
+  --data-binary @chunk1
+
+# 3. Complete with every part number and etag, in any order.
+curl -X POST "https://fleetlink.online/api/shares/$SLUG/multipart/complete/$PATH" \
+  -H "Authorization: Bearer $FLEETLINK_TOKEN" -H "Content-Type: application/json" \
+  -d '{"upload_id": "...", "parts": [{"part_number": 1, "etag": "..."}]}'
+
+# Giving up instead: POST .../multipart/abort/$PATH with {"upload_id": "..."}.
+```
+
+Starting again for the same share path resumes the upload already in progress instead of leaking a second one.
+
 ## Agent Skill
 
 ```bash

@@ -665,6 +665,53 @@ def q(value):
     return urllib.parse.quote(str(value), safe="")
 
 
+# The Cloudflare edge refuses request bodies over ~100 MB before the worker
+# runs, so files this size and up travel as 32 MB multipart parts.
+MULTIPART_MIN_BYTES = 64 * 1024 * 1024
+
+
+def upload_file(api, slug, full, rel):
+    """One file into a share: a single streamed PUT, or multipart parts when large."""
+    size = os.path.getsize(full)
+    ctype = content_type(full)
+    if size < MULTIPART_MIN_BYTES:
+        with open(full, "rb") as handle:
+            return api.request(
+                "PUT",
+                "/api/shares/{}/files/{}".format(q(slug), qpath(rel)),
+                data=handle,
+                headers={"Content-Type": ctype},
+                length=size,
+            )
+    started = api.post("/api/shares/{}/multipart/start/{}".format(q(slug), qpath(rel)), {"size": size, "content_type": ctype})["upload"]
+    upload_id = started["upload_id"]
+    part_size = started.get("part_size") or 32 * 1024 * 1024
+    parts = []
+    try:
+        with open(full, "rb") as handle:
+            part_number = 1
+            while True:
+                chunk = handle.read(part_size)
+                if not chunk:
+                    break
+                result = api.request(
+                    "PUT",
+                    "/api/shares/{}/multipart/part/{}?upload={}&part={}".format(q(slug), qpath(rel), q(upload_id), part_number),
+                    data=chunk,
+                    headers={"Content-Type": "application/octet-stream"},
+                    length=len(chunk),
+                )
+                parts.append({"part_number": part_number, "etag": result["part"]["etag"]})
+                part_number += 1
+    except CliError:
+        try:
+            api.post("/api/shares/{}/multipart/abort/{}".format(q(slug), qpath(rel)), {"upload_id": upload_id})
+        except CliError:
+            pass
+        raise
+    return api.post("/api/shares/{}/multipart/complete/{}".format(q(slug), qpath(rel)), {"upload_id": upload_id, "parts": parts})
+
+
 def qpath(value):
     return "/".join(urllib.parse.quote(part, safe="") for part in value.split("/"))
 
@@ -750,14 +797,7 @@ def cmd_upload(args):
         for index, (full, rel) in enumerate(files, 1):
             size = os.path.getsize(full)
             print("Uploading {} of {}: {} ({})".format(index, len(files), rel, human_bytes(size)), file=sys.stderr)
-            with open(full, "rb") as handle:
-                result = api.request(
-                    "PUT",
-                    "/api/shares/{}/files/{}".format(q(share["slug"]), qpath(rel)),
-                    data=handle,
-                    headers={"Content-Type": content_type(full)},
-                    length=size,
-                )
+            result = upload_file(api, share["slug"], full, rel)
             uploaded.append(result["url"])
     except CliError:
         if fresh and not uploaded and getattr(args, "fleet_bearer_file", None) is None:
@@ -910,9 +950,7 @@ def cmd_add(args):
     added = []
     for full, rel in collect_files(args.paths):
         target = args.path if args.path and len(args.paths) == 1 and os.path.isfile(args.paths[0]) else rel
-        with open(full, "rb") as handle:
-            result = api.request("PUT", "/api/shares/{}/files/{}".format(q(args.slug), qpath(target)), data=handle,
-                                 headers={"Content-Type": content_type(full)}, length=os.path.getsize(full))
+        result = upload_file(api, args.slug, full, target)
         added.append(result["url"])
     emit(args, {"urls": added}, ["- " + url for url in added])
 

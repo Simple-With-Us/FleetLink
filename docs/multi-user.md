@@ -91,7 +91,7 @@ User files are served from the same host as the account pages, so every share re
 
 | Limit | Person | Admin |
 | --- | --- | --- |
-| File size | 100 MB | 300 MB |
+| File size | 100 MB | 1 GB |
 | Files per share | 500 | 2,000 |
 | Bytes per share | 500 MB | 1 GB |
 | Storage across live shares | `storage_quota_bytes` (default 2 GB) | unlimited |

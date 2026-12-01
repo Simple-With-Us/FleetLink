@@ -294,6 +294,16 @@ public enum PortalShareScope: String, CaseIterable, Identifiable {
 }
 private struct ApiShareEnvelope: Decodable { let share: ApiShare }
 
+/// Chunked-upload payloads (`POST .../multipart/start`, `PUT .../multipart/part`).
+private struct MultipartStartEnvelope: Decodable {
+    struct Started: Decodable { let upload_id: String; let part_size: Int? }
+    let upload: Started
+}
+private struct MultipartPartEnvelope: Decodable {
+    struct Uploaded: Decodable { let etag: String }
+    let part: Uploaded
+}
+
 @MainActor
 public final class PortalManager: ObservableObject {
     @Published public var scope: PortalShareScope = .mine
@@ -663,6 +673,9 @@ public final class PortalManager: ObservableObject {
         if let preview, !preview.content.isEmpty { ready.append(preview) }
         guard !ready.isEmpty else { return .failure(.encodingFailed) }
         let apiHost = normalizedHost(host.isEmpty ? "https://\(domain)" : host)
+        if ready.contains(where: { $0.content.count >= Self.multipartMinBytes }) {
+            return await createUploadChunked(files: ready, customSlug: customSlug, ttlSeconds: ttlSeconds, password: password, title: title, description: description, teamId: teamId, teamAccess: teamAccess, personal: personal, host: apiHost, token: token)
+        }
         guard let url = URL(string: "\(apiHost)/api/shares") else { return .failure(.invalidURL) }
 
         let boundary = "Boundary-\(UUID().uuidString)"
@@ -696,6 +709,141 @@ public final class PortalManager: ObservableObject {
         body.append(Data("--\(boundary)--\r\n".utf8))
         request.httpBody = body
         return await finishCreate(request, host: apiHost, token: token)
+    }
+
+    /// The Cloudflare edge refuses request bodies over ~100 MB before the worker
+    /// runs, so files at or above this size travel as 32 MB multipart parts.
+    private static let multipartMinBytes = 64 * 1024 * 1024
+    private static let multipartPartBytes = 32 * 1024 * 1024
+
+    /// Large-file variant of createUpload: the share is created over JSON, then
+    /// each file lands on its own requests (one PUT, or 32 MB multipart parts).
+    private func createUploadChunked(
+        files: [UploadPart],
+        customSlug: String?,
+        ttlSeconds: Int,
+        password: String?,
+        title: String?,
+        description: String?,
+        teamId: String?,
+        teamAccess: String?,
+        personal: Bool,
+        host: String,
+        token: String
+    ) async -> Result<String, PortalError> {
+        guard !token.isEmpty else { return .failure(.unauthorized) }
+        guard let createURL = URL(string: "\(host)/api/shares") else { return .failure(.invalidURL) }
+        var payload: [String: Any] = ["days": daysValue(ttlSeconds), "source": "ios"]
+        if let slug = cleaned(customSlug) { payload["slug"] = slug }
+        if let password = cleaned(password) { payload["password"] = password }
+        if let title = cleaned(title) { payload["title"] = title }
+        if let description = cleaned(description) { payload["description"] = description }
+        if let teamId = cleaned(teamId) { payload["team_id"] = teamId; payload["team_access"] = teamAccess ?? "edit" } else if personal { payload["personal"] = "true" }
+        var create = authorizedRequest(url: createURL, method: "POST", token: token)
+        create.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        create.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        do {
+            let (data, http) = try await send(create)
+            if http.statusCode == 401 { return .failure(.unauthorized) }
+            guard (200...299).contains(http.statusCode), let envelope = try? JSONDecoder().decode(ApiShareEnvelope.self, from: data) else {
+                return .failure(.serverError(serverMessage(from: data, fallback: "The link could not be created.")))
+            }
+            let slug = envelope.share.slug
+            for file in files {
+                do {
+                    try await uploadFile(slug: slug, file: file, host: host, token: token)
+                } catch let failure as PortalError {
+                    await deleteShareQuietly(slug: slug, host: host, token: token)
+                    return .failure(failure)
+                } catch {
+                    await deleteShareQuietly(slug: slug, host: host, token: token)
+                    return .failure(.serverError("The upload failed.\u{00A0} Check the connection and try again."))
+                }
+            }
+            let created = Self.portalShare(envelope.share)
+            shares.removeAll { $0.slug == created.slug }
+            shares.insert(created, at: 0)
+            computeAnalytics()
+            return .success(created.url)
+        } catch {
+            return .failure(.serverError("The link could not be created.\u{00A0} Check the connection and try again."))
+        }
+    }
+
+    private static func queryValue(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
+    }
+
+    /// One file into an existing share: a single PUT, or multipart parts when it is large.
+    private func uploadFile(slug: String, file: UploadPart, host: String, token: String) async throws {
+        let name = safeFileName(file.fileName)
+        let mime = file.mimeType.isEmpty ? "application/octet-stream" : file.mimeType
+        let base = "\(host)/api/shares/\(Self.pathSegment(slug))"
+        if file.content.count < Self.multipartMinBytes {
+            guard let url = URL(string: "\(base)/files/\(Self.pathSegment(name))") else { throw PortalError.invalidURL }
+            var request = authorizedRequest(url: url, method: "PUT", token: token)
+            request.setValue(mime, forHTTPHeaderField: "Content-Type")
+            request.httpBody = file.content
+            let (data, http) = try await send(request)
+            if http.statusCode == 401 { throw PortalError.unauthorized }
+            guard (200...299).contains(http.statusCode) else { throw PortalError.serverError(serverMessage(from: data, fallback: "The upload failed.")) }
+            return
+        }
+        guard let startURL = URL(string: "\(base)/multipart/start/\(Self.pathSegment(name))") else { throw PortalError.invalidURL }
+        var start = authorizedRequest(url: startURL, method: "POST", token: token)
+        start.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        start.httpBody = try? JSONSerialization.data(withJSONObject: ["size": file.content.count, "content_type": mime])
+        let (startData, startHTTP) = try await send(start)
+        if startHTTP.statusCode == 401 { throw PortalError.unauthorized }
+        guard (200...299).contains(startHTTP.statusCode), let started = try? JSONDecoder().decode(MultipartStartEnvelope.self, from: startData) else {
+            throw PortalError.serverError(serverMessage(from: startData, fallback: "The upload failed."))
+        }
+        let uploadId = started.upload.upload_id
+        let partSize = started.upload.part_size ?? Self.multipartPartBytes
+        var parts: [[String: Any]] = []
+        do {
+            var partNumber = 1
+            var offset = 0
+            while offset < file.content.count {
+                let end = min(offset + partSize, file.content.count)
+                guard let partURL = URL(string: "\(base)/multipart/part/\(Self.pathSegment(name))?upload=\(Self.queryValue(uploadId))&part=\(partNumber)") else { throw PortalError.invalidURL }
+                var request = authorizedRequest(url: partURL, method: "PUT", token: token)
+                request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                request.httpBody = file.content.subdata(in: offset..<end)
+                let (data, http) = try await send(request)
+                if http.statusCode == 401 { throw PortalError.unauthorized }
+                guard (200...299).contains(http.statusCode), let uploaded = try? JSONDecoder().decode(MultipartPartEnvelope.self, from: data) else {
+                    throw PortalError.serverError(serverMessage(from: data, fallback: "The upload failed."))
+                }
+                parts.append(["part_number": partNumber, "etag": uploaded.part.etag])
+                offset = end
+                partNumber += 1
+            }
+            guard let completeURL = URL(string: "\(base)/multipart/complete/\(Self.pathSegment(name))") else { throw PortalError.invalidURL }
+            var complete = authorizedRequest(url: completeURL, method: "POST", token: token)
+            complete.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            complete.httpBody = try? JSONSerialization.data(withJSONObject: ["upload_id": uploadId, "parts": parts])
+            let (data, http) = try await send(complete)
+            if http.statusCode == 401 { throw PortalError.unauthorized }
+            guard (200...299).contains(http.statusCode) else { throw PortalError.serverError(serverMessage(from: data, fallback: "The upload failed.")) }
+        } catch {
+            await abortMultipart(base: base, name: name, uploadId: uploadId, token: token)
+            throw error
+        }
+    }
+
+    private func abortMultipart(base: String, name: String, uploadId: String, token: String) async {
+        guard let url = URL(string: "\(base)/multipart/abort/\(Self.pathSegment(name))") else { return }
+        var request = authorizedRequest(url: url, method: "POST", token: token)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["upload_id": uploadId])
+        _ = try? await send(request)
+    }
+
+    private func deleteShareQuietly(slug: String, host: String, token: String) async {
+        guard let url = URL(string: "\(host)/api/shares/\(Self.pathSegment(slug))") else { return }
+        let request = authorizedRequest(url: url, method: "DELETE", token: token)
+        _ = try? await send(request)
     }
 
     public func createUpload(

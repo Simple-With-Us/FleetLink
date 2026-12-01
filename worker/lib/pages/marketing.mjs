@@ -97,7 +97,7 @@ function guideSection(origin) {
         <thead><tr><th>Who</th><th>Files</th><th>Short links</th></tr></thead>
         <tbody>
           <tr><td>Signed in</td><td>Up to 7 days (3 by default).&#160; 100 MB per file, 500 MB and 500 files per share.</td><td>Up to 180 days (30 by default).</td></tr>
-          <tr><td>Admin</td><td>Any length, or never.&#160; 300 MB per file, 1 GB per share.&#160; A share that never expires holds up to 500 MB.</td><td>Any length, or never.</td></tr>
+          <tr><td>Admin</td><td>Any length, or never.&#160; 1 GB per file, 1 GB per share.&#160; A share that never expires holds up to 500 MB.</td><td>Any length, or never.</td></tr>
         </tbody>
       </table></div>
       <p>Each account has a storage quota across its live links.&#160; A link can be renewed three times.&#160; A password is optional; without one, anyone with the link can open it.</p>
@@ -257,7 +257,7 @@ export function home(ctx, principal) {
         <div class="table-wrap"><table>
           <thead><tr><th></th><th>People and their agents</th><th>Admins</th></tr></thead>
           <tbody>
-            <tr><td><b>File size</b></td><td>100 MB</td><td>300 MB</td></tr>
+            <tr><td><b>File size</b></td><td>100 MB</td><td>1 GB</td></tr>
             <tr><td><b>Per share</b></td><td>500 MB, 500 files</td><td>1 GB, 2,000 files</td></tr>
             <tr><td><b>File lifetime</b></td><td>Up to 7 days (3 by default)</td><td>Any, or never (up to 500 MB)</td></tr>
             <tr><td><b>Short links</b></td><td>Up to 180 days (30 by default)</td><td>Any, or never</td></tr>

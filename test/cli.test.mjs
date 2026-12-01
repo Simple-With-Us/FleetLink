@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { callJson, createToken, makeEnv, OWNER_SESSION, OWNER_TOKEN, signUp } from "./helpers/harness.mjs";
+import { call, callJson, createToken, makeEnv, OWNER_SESSION, OWNER_TOKEN, signUp } from "./helpers/harness.mjs";
 import { serve } from "./helpers/server.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -92,6 +92,27 @@ test("the CLI uploads files and folders as one owned share and prints every link
     assert.match(whoami.stdout, /^Ada \(user\) <ada@example\.com>/);
     assert.match(whoami.stdout, /Signed in with: token/);
     for (const out of [up, json, named, info, link, whoami]) assert.equal(out.stdout.includes(f.adaToken), false);
+  } finally {
+    await f.done();
+  }
+});
+
+test("the CLI chunks a file over the edge cap into multipart parts", async () => {
+  const f = await fixture();
+  try {
+    const size = 65 * 1024 * 1024 + 12345;
+    writeFileSync(join(f.work, "big.bin"), Buffer.alloc(size, 7));
+    const up = await run(["big.bin"], { cwd: f.work, env: { ...f.base, FLEETLINK_TOKEN: f.adaToken } });
+    assert.equal(up.status, 0, up.stderr);
+    assert.match(up.stdout, /Shared 1 file as https:\/\/fleetlink\.online\/[a-z0-9]{16}/);
+    const slug = /fleetlink\.online\/([a-z0-9]{16})/.exec(up.stdout)[1];
+    const detail = await callJson(f.env, "GET", `/api/shares/${slug}`, { auth: f.ada });
+    assert.equal(detail.data.share.file_count, 1);
+    assert.equal(detail.data.share.total_bytes, size);
+    assert.equal(detail.data.share.files[0].path, "big.bin");
+    const got = await call(f.env, "GET", `/${slug}/big.bin?raw=1`);
+    assert.equal(got.status, 200);
+    assert.equal(Number(got.headers.get("content-length")), size);
   } finally {
     await f.done();
   }

@@ -35,7 +35,61 @@ function parseRange(header, size) {
 export class MemoryR2 {
   constructor() {
     this.objects = new Map();
+    this.uploads = new Map();
+    this.nextUpload = 0;
     this.calls = 0;
+  }
+
+  async createMultipartUpload(key, options = {}) {
+    this.calls++;
+    const uploadId = `mem-upload-${++this.nextUpload}`;
+    const handle = this.multipartHandle(key, uploadId);
+    this.uploads.set(uploadId, { key, httpMetadata: options.httpMetadata || {}, parts: new Map() });
+    return handle;
+  }
+
+  resumeMultipartUpload(key, uploadId) {
+    return this.multipartHandle(key, uploadId);
+  }
+
+  multipartHandle(key, uploadId) {
+    const bucket = this;
+    const state = () => {
+      const upload = bucket.uploads.get(uploadId);
+      if (!upload || upload.key !== key) throw new Error(`No such multipart upload: ${uploadId}`);
+      return upload;
+    };
+    return {
+      key,
+      uploadId,
+      async uploadPart(partNumber, body) {
+        bucket.calls++;
+        const bytes = await toBytes(body);
+        const etag = createHash("md5").update(bytes).digest("hex");
+        state().parts.set(partNumber, { bytes, etag });
+        return { partNumber, etag };
+      },
+      async abort() {
+        bucket.calls++;
+        bucket.uploads.delete(uploadId);
+      },
+      async complete(parts) {
+        bucket.calls++;
+        const upload = state();
+        const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
+        const chunks = [];
+        for (const { partNumber, etag } of ordered) {
+          const part = upload.parts.get(partNumber);
+          if (!part || part.etag !== etag) throw new Error(`Unknown part ${partNumber}`);
+          chunks.push(part.bytes);
+        }
+        const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+        let at = 0;
+        for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+        bucket.uploads.delete(uploadId);
+        return bucket.put(key, bytes, { httpMetadata: upload.httpMetadata });
+      }
+    };
   }
 
   meta(key, record) {

@@ -215,16 +215,10 @@ export const DASHBOARD_JS = String.raw`
       try {
         for (var i = 0; i < files.length; i++) {
           var file = files[i];
-          var path = (file.webkitRelativePath || file.name).split("/").map(encodeURIComponent).join("/");
           status.textContent = "Uploading " + (i + 1) + " of " + files.length + ": " + file.name;
-          var res = await fetch("/api/shares/" + encodeURIComponent(share.slug) + "/files/" + path, {
-            method: "PUT", credentials: "same-origin", body: file,
-            headers: { "Content-Type": file.type || "application/octet-stream", Accept: "application/json" }
+          await uploadOne(share.slug, file, function (sent, total) {
+            status.textContent = "Uploading " + (i + 1) + " of " + files.length + ": " + file.name + " (" + Math.round((sent / total) * 100) + "%)";
           });
-          if (!res.ok) {
-            var err = await res.json().catch(function () { return {}; });
-            throw new Error((err.error || "Upload failed.") + "  (" + file.name + ")");
-          }
         }
         FL.toast("Added " + files.length + " file" + (files.length === 1 ? "" : "s") + " to " + share.slug + ".");
         refresh();
@@ -710,6 +704,51 @@ export const DASHBOARD_JS = String.raw`
     }
   }
 
+  // The Cloudflare edge refuses request bodies over ~100 MB before the worker
+  // runs, so files this size and up travel as 32 MB R2 multipart parts.
+  var MULTIPART_MIN_BYTES = 64 * 1024 * 1024;
+
+  async function uploadOne(slug, file, onProgress) {
+    var path = (file.webkitRelativePath || file.name).split("/").map(encodeURIComponent).join("/");
+    var type = file.type || "application/octet-stream";
+    if (file.size < MULTIPART_MIN_BYTES) {
+      var res = await fetch("/api/shares/" + encodeURIComponent(slug) + "/files/" + path, {
+        method: "PUT", credentials: "same-origin", body: file,
+        headers: { "Content-Type": type, Accept: "application/json" }
+      });
+      if (!res.ok) {
+        var err = await res.json().catch(function () { return {}; });
+        throw new Error((err.error || "Upload failed.") + "  (" + file.name + ")");
+      }
+      return;
+    }
+    var started = await FL.api("POST", "/api/shares/" + encodeURIComponent(slug) + "/multipart/start/" + path, { size: file.size, content_type: type });
+    var uploadId = started.upload.upload_id;
+    var partSize = started.upload.part_size || 32 * 1024 * 1024;
+    var parts = [];
+    try {
+      var partNumber = 1;
+      for (var offset = 0; offset < file.size; offset += partSize, partNumber++) {
+        var chunk = file.slice(offset, Math.min(offset + partSize, file.size));
+        var p = await fetch("/api/shares/" + encodeURIComponent(slug) + "/multipart/part/" + path + "?upload=" + encodeURIComponent(uploadId) + "&part=" + partNumber, {
+          method: "PUT", credentials: "same-origin", body: chunk,
+          headers: { "Content-Type": "application/octet-stream", Accept: "application/json" }
+        });
+        if (!p.ok) {
+          var perr = await p.json().catch(function () { return {}; });
+          throw new Error((perr.error || "Upload failed.") + "  (" + file.name + ", part " + partNumber + ")");
+        }
+        var pdata = await p.json();
+        parts.push({ part_number: partNumber, etag: pdata.part.etag });
+        if (onProgress) onProgress(Math.min(offset + chunk.size, file.size), file.size);
+      }
+    } catch (failed) {
+      await FL.api("POST", "/api/shares/" + encodeURIComponent(slug) + "/multipart/abort/" + path, { upload_id: uploadId }).catch(function () {});
+      throw failed;
+    }
+    await FL.api("POST", "/api/shares/" + encodeURIComponent(slug) + "/multipart/complete/" + path, { upload_id: uploadId, parts: parts });
+  }
+
   // New share
   function result(box, share, extra) {
     box.replaceChildren(h("div", { class: "notice ok" },
@@ -740,16 +779,10 @@ export const DASHBOARD_JS = String.raw`
       share = (await FL.api("POST", "/api/shares", shareFields(form))).share;
       for (var i = 0; i < files.length; i++) {
         var file = files[i];
-        var path = (file.webkitRelativePath || file.name).split("/").map(encodeURIComponent).join("/");
         box.replaceChildren(h("p", { class: "small muted", text: "Uploading " + (i + 1) + " of " + files.length + ": " + file.name }));
-        var res = await fetch("/api/shares/" + encodeURIComponent(share.slug) + "/files/" + path, {
-          method: "PUT", credentials: "same-origin", body: file,
-          headers: { "Content-Type": file.type || "application/octet-stream", Accept: "application/json" }
+        await uploadOne(share.slug, file, function (sent, total) {
+          box.replaceChildren(h("p", { class: "small muted", text: "Uploading " + (i + 1) + " of " + files.length + ": " + file.name + " (" + Math.round((sent / total) * 100) + "%)" }));
         });
-        if (!res.ok) {
-          var err = await res.json().catch(function () { return {}; });
-          throw new Error((err.error || "Upload failed.") + "  (" + file.name + ")");
-        }
       }
       var detail = (await FL.api("GET", "/api/shares/" + encodeURIComponent(share.slug))).share;
       result(box, detail, detail.expires_at ? "Expires " + FL.when(detail.expires_at) + "." : "Never expires.");
