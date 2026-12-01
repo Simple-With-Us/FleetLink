@@ -12,10 +12,10 @@ import { createUploadGrant, UploadGrantInput, useUploadGrant } from "../uploads.
 const RenewBody = z.object({ days: z.union([z.number(), z.string().max(20)]).nullable().optional() }).strict();
 const MultipartStartBody = z.object({ size: z.number().int().nonnegative(), content_type: z.string().max(200).optional() }).strict();
 const MultipartCompleteBody = z.object({
-  upload_id: z.string().min(1).max(200),
+  upload_id: z.string().min(1).max(1024),
   parts: z.array(z.object({ part_number: z.number().int(), etag: z.string().min(1).max(300) }).strict()).min(1).max(10000)
 }).strict();
-const MultipartAbortBody = z.object({ upload_id: z.string().min(1).max(200) }).strict();
+const MultipartAbortBody = z.object({ upload_id: z.string().min(1).max(1024) }).strict();
 const LegacyRenewBody = z.object({ slug: z.string().trim().min(1).max(200), days: z.union([z.number(), z.string().max(20)]).nullable().optional() }).strict();
 const LegacyDeleteBody = z.object({
   slug: z.string().trim().min(1).max(200).optional(),
