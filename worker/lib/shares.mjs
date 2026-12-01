@@ -481,11 +481,18 @@ export async function startMultipartFile(env, principal, share, { path, size, co
   const existing = await first(env.DB, "SELECT * FROM multipart_uploads WHERE share_id = ? AND path = ?", share.id, clean);
   if (existing) return { upload_id: existing.id, path: clean, size: Number(existing.size), part_size: MULTIPART_PART_BYTES, resumed: true };
   const mp = await createMultipart(env, objectKey(share.id, clean), { contentType: type });
+  // Two starts for one path can race: the UNIQUE(share_id, path) row decides the winner.
   await run(
     env.DB,
-    "INSERT INTO multipart_uploads (id, share_id, path, size, content_type, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO multipart_uploads (id, share_id, path, size, content_type, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(share_id, path) DO NOTHING",
     mp.uploadId, share.id, clean, size, type, principal.user.id, now()
   );
+  const winner = await first(env.DB, "SELECT * FROM multipart_uploads WHERE share_id = ? AND path = ?", share.id, clean);
+  if (winner && winner.id !== mp.uploadId) {
+    // This request lost the race: abort its own R2 upload and hand back the winner's.
+    await resumeMultipart(env, objectKey(share.id, clean), mp.uploadId).abort().catch(() => {});
+    return { upload_id: winner.id, path: clean, size: Number(winner.size), part_size: MULTIPART_PART_BYTES, resumed: true };
+  }
   return { upload_id: mp.uploadId, path: clean, size, part_size: MULTIPART_PART_BYTES, resumed: false };
 }
 
@@ -515,13 +522,25 @@ export async function completeMultipartFile(env, principal, share, { path, uploa
     if (seen.has(p.part_number)) throw badRequest(`Part ${p.part_number} is listed twice.`);
     seen.add(p.part_number);
   }
-  const mp = resumeMultipart(env, objectKey(share.id, row.path), row.id);
+  const key = objectKey(share.id, row.path);
+  const mp = resumeMultipart(env, key, row.id);
   await mp.complete(parts.map((p) => ({ partNumber: p.part_number, etag: p.etag })));
-  const head = await headObject(env, objectKey(share.id, row.path));
-  const actual = Number(head?.size ?? row.size);
-  // The declared size was checked at start;  check the real bytes before recording.
-  await assertCanStore(env, principal, share, { path: row.path, size: actual, settings });
-  const stored = await recordShareFile(env, principal, share, { path: row.path, size: actual, contentType: row.content_type || guessContentType(row.path) });
+  let stored;
+  try {
+    const head = await headObject(env, key);
+    const actual = Number(head?.size ?? row.size);
+    // The declared size was checked at start;  check the real bytes before recording.
+    await assertCanStore(env, principal, share, { path: row.path, size: actual, settings });
+    stored = await recordShareFile(env, principal, share, { path: row.path, size: actual, contentType: row.content_type || guessContentType(row.path) });
+  } catch (err) {
+    // The object is already at its final key.  Do not leave it there unrecorded or
+    // over quota, and do not leave the upload row behind to fail every retry the same way.
+    await deleteKeys(env, [key]).catch(() => {});
+    await run(env.DB, "DELETE FROM share_files WHERE share_id = ? AND path = ?", share.id, row.path).catch(() => {});
+    await recount(env, share.id).catch(() => {});
+    await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id).catch(() => {});
+    throw err;
+  }
   await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id);
   return stored;
 }
