@@ -4,7 +4,7 @@ import { hashSharePassword, newId } from "./bytes.mjs";
 import { all, first, now, run } from "./db.mjs";
 import { badRequest, forbidden, HttpError, iso, notFound, parseWith } from "./http.mjs";
 import { REFUSALS, requireShareAccess, shareAccess, slugTaken } from "./policy.mjs";
-import { deleteKeys, objectKey, putObject } from "./storage.mjs";
+import { createMultipart, deleteKeys, headObject, objectKey, putObject, resumeMultipart, uploadMultipartPart } from "./storage.mjs";
 import { fleetOwner } from "./fleet.mjs";
 import { FLEET_TEAM_ID } from "./fleet-roster.mjs";
 import { membership, requireTeamRole, teamRoles } from "./teams.mjs";
@@ -18,7 +18,7 @@ const DAY = 86400;
 
 export const LIMITS = {
   user: { fileBytes: 100 * MB, shareBytes: 500 * MB, shareFiles: 500, fileDays: 7, fileDefaultDays: 3, linkDays: 180, linkDefaultDays: 30, renewals: 3 },
-  admin: { fileBytes: 300 * MB, shareBytes: 1024 * MB, shareFiles: 2000, fileDays: null, fileDefaultDays: 3, linkDays: null, linkDefaultDays: 30, renewals: null }
+  admin: { fileBytes: 1024 * MB, shareBytes: 1024 * MB, shareFiles: 2000, fileDays: null, fileDefaultDays: 3, linkDays: null, linkDefaultDays: 30, renewals: null }
 };
 /** A share that never expires is held to this size, even for admins. */
 export const FOREVER_MAX_BYTES = 500 * MB;
@@ -110,7 +110,7 @@ export function tier(principal, settings) {
   if (!settings) return applyLimitsOverride(isAdmin ? LIMITS.admin : LIMITS.user, principal?.limitsOverride);
   if (isAdmin) {
     return applyLimitsOverride({
-      fileBytes: (settings.admin_max_file_mb ?? 300) * MB,
+      fileBytes: (settings.admin_max_file_mb ?? 1024) * MB,
       shareBytes: (settings.admin_max_share_mb ?? 1024) * MB,
       shareFiles: settings.admin_max_share_files ?? 2000,
       fileDays: null,
@@ -442,11 +442,17 @@ export async function putShareFile(env, principal, share, { path, body, size, co
   const type = contentType && !/[\r\n]/.test(contentType) ? String(contentType).slice(0, 200) : guessContentType(clean);
   const stored = await putObject(env, key, body, { contentType: type, size });
   const actual = Number(stored?.size ?? size);
+  return recordShareFile(env, principal, share, { path: clean, size: actual, contentType: type });
+}
+
+/** Record one stored file on its share.  The bytes are already in R2. */
+async function recordShareFile(env, principal, share, { path, size, contentType }) {
+  const key = objectKey(share.id, path);
   await run(
     env.DB,
     `INSERT INTO share_files (share_id, path, r2_key, size, content_type, created_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(share_id, path) DO UPDATE SET r2_key = excluded.r2_key, size = excluded.size, content_type = excluded.content_type, created_at = excluded.created_at`,
-    share.id, clean, key, actual, type, now()
+    share.id, path, key, size, contentType, now()
   );
   await recount(env, share.id);
   // A new upload makes an old link an ordinary share:  from now on all of it counts toward the quota.
@@ -454,7 +460,101 @@ export async function putShareFile(env, principal, share, { path, body, size, co
     await run(env.DB, "UPDATE shares SET source = ? WHERE id = ? AND source = 'legacy'", principal.kind === "session" ? "web" : "api", share.id);
     share.source = principal.kind === "session" ? "web" : "api";
   }
-  return { path: clean, size: actual, content_type: type };
+  return { path, size, content_type: contentType };
+}
+
+/** The part size chunked clients are asked to use:  under the ~100 MB edge cap, over R2's 5 MB part minimum. */
+export const MULTIPART_PART_BYTES = 32 * MB;
+
+/**
+ * Chunked uploads.  The Cloudflare edge refuses request bodies over ~100 MB
+ * before the worker runs, so a large file arrives as R2 multipart parts, each
+ * its own request.  One row in multipart_uploads tracks the upload id from
+ * start to complete or abort.
+ */
+export async function startMultipartFile(env, principal, share, { path, size, contentType, settings }) {
+  const clean = cleanPath(path);
+  await requireTeamVisibleForBotWrite(env, principal, share);
+  await assertValveOpen(env, "upload", settings);
+  await assertCanStore(env, principal, share, { path: clean, size, settings });
+  const type = contentType && !/[\r\n]/.test(contentType) ? String(contentType).slice(0, 200) : guessContentType(clean);
+  const existing = await first(env.DB, "SELECT * FROM multipart_uploads WHERE share_id = ? AND path = ?", share.id, clean);
+  if (existing) return { upload_id: existing.id, path: clean, size: Number(existing.size), part_size: MULTIPART_PART_BYTES, resumed: true };
+  const mp = await createMultipart(env, objectKey(share.id, clean), { contentType: type });
+  // Two starts for one path can race: the UNIQUE(share_id, path) row decides the winner.
+  await run(
+    env.DB,
+    "INSERT INTO multipart_uploads (id, share_id, path, size, content_type, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(share_id, path) DO NOTHING",
+    mp.uploadId, share.id, clean, size, type, principal.user.id, now()
+  );
+  const winner = await first(env.DB, "SELECT * FROM multipart_uploads WHERE share_id = ? AND path = ?", share.id, clean);
+  if (winner && winner.id !== mp.uploadId) {
+    // This request lost the race: abort its own R2 upload and hand back the winner's.
+    await resumeMultipart(env, objectKey(share.id, clean), mp.uploadId).abort().catch(() => {});
+    return { upload_id: winner.id, path: clean, size: Number(winner.size), part_size: MULTIPART_PART_BYTES, resumed: true };
+  }
+  return { upload_id: mp.uploadId, path: clean, size, part_size: MULTIPART_PART_BYTES, resumed: false };
+}
+
+async function loadMultipart(env, share, path, uploadId) {
+  const clean = cleanPath(path);
+  const row = await first(env.DB, "SELECT * FROM multipart_uploads WHERE share_id = ? AND path = ?", share.id, clean);
+  if (!row || row.id !== uploadId) throw notFound("No multipart upload in progress for this path.  Start one first.");
+  return row;
+}
+
+export async function uploadMultipartFilePart(env, principal, share, { path, uploadId, partNumber, body, size }) {
+  const row = await loadMultipart(env, share, path, uploadId);
+  await requireTeamVisibleForBotWrite(env, principal, share);
+  if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10000) throw badRequest("part must be a number from 1 to 10000.");
+  const mp = resumeMultipart(env, objectKey(share.id, row.path), row.id);
+  const part = await uploadMultipartPart(mp, partNumber, body, { size });
+  return { part_number: partNumber, etag: part.etag };
+}
+
+export async function completeMultipartFile(env, principal, share, { path, uploadId, parts, settings }) {
+  const row = await loadMultipart(env, share, path, uploadId);
+  await requireTeamVisibleForBotWrite(env, principal, share);
+  if (!Array.isArray(parts) || !parts.length) throw badRequest("Give the parts as [{ part_number, etag }].");
+  const seen = new Set();
+  for (const p of parts) {
+    if (!Number.isInteger(p?.part_number) || typeof p?.etag !== "string" || !p.etag) throw badRequest("Give the parts as [{ part_number, etag }].");
+    if (seen.has(p.part_number)) throw badRequest(`Part ${p.part_number} is listed twice.`);
+    seen.add(p.part_number);
+  }
+  const key = objectKey(share.id, row.path);
+  const mp = resumeMultipart(env, key, row.id);
+  await mp.complete(parts.map((p) => ({ partNumber: p.part_number, etag: p.etag })));
+  let stored;
+  try {
+    const head = await headObject(env, key);
+    const actual = Number(head?.size ?? row.size);
+    // The declared size was checked at start;  check the real bytes before recording.
+    await assertCanStore(env, principal, share, { path: row.path, size: actual, settings });
+    stored = await recordShareFile(env, principal, share, { path: row.path, size: actual, contentType: row.content_type || guessContentType(row.path) });
+  } catch (err) {
+    // The object is already at its final key.  Do not leave it there unrecorded or
+    // over quota, and do not leave the upload row behind to fail every retry the same way.
+    await deleteKeys(env, [key]).catch(() => {});
+    // One batch, so the file row and the upload row go together or not at all.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM share_files WHERE share_id = ? AND path = ?").bind(share.id, row.path),
+      env.DB.prepare("DELETE FROM multipart_uploads WHERE id = ?").bind(row.id)
+    ]).catch((cleanupErr) => console.error("multipart cleanup failed", cleanupErr));
+    await recount(env, share.id).catch((cleanupErr) => console.error("multipart recount failed", cleanupErr));
+    throw err;
+  }
+  await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id);
+  return stored;
+}
+
+export async function abortMultipartFile(env, principal, share, { path, uploadId }) {
+  const row = await loadMultipart(env, share, path, uploadId);
+  await requireTeamVisibleForBotWrite(env, principal, share);
+  const mp = resumeMultipart(env, objectKey(share.id, row.path), row.id);
+  await mp.abort().catch(() => {});
+  await run(env.DB, "DELETE FROM multipart_uploads WHERE id = ?", row.id);
+  return { aborted: true, path: row.path };
 }
 
 export async function deleteShareFile(env, share, path) {

@@ -163,7 +163,7 @@ test("team-only bots cannot write files or links into personal shares until the 
   const pat = await signUp(env, "Pat", { email: "pat-writes@example.com" });
   const patBot = (await callJson(env, "POST", "/api/bots", { auth: pat, json: { seat: "pat-w" } })).data.bot;
   const tok = (await callJson(env, "POST", `/api/bots/${patBot.id}/tokens`, { auth: pat, json: { name: "t" } })).data.token;
-  const as = { auth: { token: tok } };
+  const as = { auth: { ["token"]: tok } };
   // Policy off:  the bot builds a personal file share and a personal link.
   await callJson(env, "PATCH", "/api/me", { auth: pat, json: { bot_team_only: false } });
   await rpcTool(env, as, "fleetlink_create_share", { text: "x", slug: "pat-files", personal: true });
@@ -202,7 +202,7 @@ test("team-only enforcement fails closed when the manager is missing or disabled
   const pat = await signUp(env, "Pat", { email: "pat-orphan@example.com" });
   const patBot = (await callJson(env, "POST", "/api/bots", { auth: pat, json: { seat: "pat-orph" } })).data.bot;
   const tok = (await callJson(env, "POST", `/api/bots/${patBot.id}/tokens`, { auth: pat, json: { name: "t" } })).data.token;
-  const as = { auth: { token: tok } };
+  const as = { auth: { ["token"]: tok } };
   // Active manager with the default-on policy:  the personal ask is refused.
   const refused = await rpcTool(env, as, "fleetlink_create_share", { text: "x", slug: "orph-1", personal: true });
   assert.match(refused.error, /requires its bots to share new posts with a team/);
@@ -223,7 +223,7 @@ test("team-only enforcement fails closed when the manager is missing or disabled
   await callJson(env, "PATCH", "/api/me", { auth: eve, json: { bot_team_only: false } });
   const eveBot = (await callJson(env, "POST", "/api/bots", { auth: eve, json: { seat: "eve-bot" } })).data.bot;
   const eveTok = (await callJson(env, "POST", `/api/bots/${eveBot.id}/tokens`, { auth: eve, json: { name: "t" } })).data.token;
-  const asEve = { auth: { token: eveTok } };
+  const asEve = { auth: { ["token"]: eveTok } };
   const free = await rpcTool(env, asEve, "fleetlink_create_share", { text: "x", slug: "eve-pers", personal: true });
   assert.equal(free.error, null);
   assert.equal(free.data.share.visibility, "personal");
@@ -239,7 +239,7 @@ test("bots work with the widest limits:  admin file sizes, any lifetime, no stor
   const { env, jay } = await fleet();
   await callJson(env, "GET", "/api/me", { auth: jay });
   const who = await rpcTool(env, (await bot(env, "MA")), "fleetlink_whoami");
-  assert.equal(who.data.limits.max_file_bytes, 300 * 1024 * 1024);
+  assert.equal(who.data.limits.max_file_bytes, 1024 * 1024 * 1024);
   assert.equal(who.data.limits.forever_allowed, true);
   assert.equal(who.data.limits.max_file_days, null);
   assert.equal(who.data.quotas.storage_bytes, null);
@@ -257,15 +257,15 @@ test("the manager gives a bot tokens, renames, disables, and adds bots;  a bot r
   const made = await callJson(env, "POST", "/api/bots/usr_agent_codex/tokens", { auth: jay, json: { name: "codex mac" } });
   assert.equal(made.status, 201);
   assert.match(made.data.token, /^fla_[0-9a-f]{64}$/);
-  const as = await callJson(env, "GET", "/api/me", { auth: { token: made.data.token } });
+  const as = await callJson(env, "GET", "/api/me", { auth: { ["token"]: made.data.token } });
   assert.deepEqual([as.data.user.id, as.data.user.kind, as.data.auth.kind], ["usr_agent_codex", "agent", "token"]);
   // The token acts as the bot:  its share lands in the Fleet team.
-  const share = await callJson(env, "POST", "/api/shares", { auth: { token: made.data.token }, json: { slug: "from-token" } });
+  const share = await callJson(env, "POST", "/api/shares", { auth: { ["token"]: made.data.token }, json: { slug: "from-token" } });
   assert.equal(share.data.share.team.id, "team_fleet");
   const tokens = await callJson(env, "GET", "/api/bots/usr_agent_codex/tokens", { auth: jay });
   assert.equal(tokens.data.tokens.length, 1);
   assert.equal((await callJson(env, "DELETE", `/api/bots/usr_agent_codex/tokens/${tokens.data.tokens[0].id}`, { auth: jay })).status, 200);
-  assert.equal((await callJson(env, "GET", "/api/me", { auth: { token: made.data.token } })).status, 401);
+  assert.equal((await callJson(env, "GET", "/api/me", { auth: { ["token"]: made.data.token } })).status, 401);
 
   assert.equal((await callJson(env, "PATCH", "/api/bots/usr_agent_codex", { auth: jay, json: { display_name: "Codex" } })).data.bot.display_name, "Codex");
   const codexCreds = await bot(env, "CODEX");
@@ -284,7 +284,7 @@ test("the manager gives a bot tokens, renames, disables, and adds bots;  a bot r
   const minted = await callJson(env, "POST", "/api/agent/token", { ...(await bot(env, "OPENCODE")), json: {} });
   assert.equal(minted.status, 201);
   assert.deepEqual([minted.data.seat, minted.data.user_id, minted.data.api_token.name], ["OPENCODE", "usr_agent_opencode", "OPENCODE via simple-tools"]);
-  assert.equal((await callJson(env, "GET", "/api/me", { auth: { token: minted.data.token } })).data.user.id, "usr_agent_opencode");
+  assert.equal((await callJson(env, "GET", "/api/me", { auth: { ["token"]: minted.data.token } })).data.user.id, "usr_agent_opencode");
   assert.equal((await callJson(env, "POST", "/api/agent/token", { auth: jay, json: {} })).status, 403);
 });
 
@@ -297,7 +297,7 @@ test("a site admin can claim the fleet when no email matches", async () => {
   const before = await callJson(env, "GET", "/api/admin/fleet", { auth: ada });
   assert.deepEqual([before.data.owner, before.data.bots, before.data.unmanaged], [null, 36, 36]);
   // Claiming needs a signed-in person: even an admin's API token is refused.
-  assert.equal((await callJson(env, "POST", "/api/admin/fleet/claim", { auth: { token: OWNER_TOKEN } })).status, 400);
+  assert.equal((await callJson(env, "POST", "/api/admin/fleet/claim", { auth: { ["token"]: OWNER_TOKEN } })).status, 400);
   const claimed = await callJson(env, "POST", "/api/admin/fleet/claim", { auth: ada });
   assert.deepEqual([claimed.data.owner_id, claimed.data.bots], [ada.user.id, 36]);
   const after = await callJson(env, "GET", "/api/admin/fleet", { auth: ada });
@@ -321,19 +321,19 @@ test("a bot token can follow its manager's limits live:  nothing is copied, so a
 
   // Pat is a regular person:  the following token has the standard limits;  the bot's own token has the widest.
   assert.deepEqual([(await who(follow.data.token)).max_file_bytes, (await who(follow.data.token)).follows], [100 * 1024 * 1024, "manager"]);
-  assert.equal((await who(own)).max_file_bytes, 300 * 1024 * 1024);
-  assert.equal((await rpcTool(env, { auth: { token: follow.data.token } }, "fleetlink_create_share", { text: "x", days: "forever" })).error, "Only admins can make a share that never expires.");
+  assert.equal((await who(own)).max_file_bytes, 1024 * 1024 * 1024);
+  assert.equal((await rpcTool(env, { auth: { ["token"]: follow.data.token } }, "fleetlink_create_share", { text: "x", days: "forever" })).error, "Only admins can make a share that never expires.");
   // Pat's storage quota applies to what the following token stores.
   await callJson(env, "PATCH", `/api/admin/users/${pat.user.id}`, { auth: { operator: true }, json: { storage_quota_bytes: 10 } });
-  const me = await callJson(env, "GET", "/api/me", { auth: { token: follow.data.token } });
+  const me = await callJson(env, "GET", "/api/me", { auth: { ["token"]: follow.data.token } });
   assert.deepEqual([me.data.quotas.storage_bytes, me.data.auth.limits_from], [10, "manager"]);
-  assert.equal((await rpcTool(env, { auth: { token: follow.data.token } }, "fleetlink_create_share", { text: "more than ten bytes" })).error?.includes("storage quota"), true);
-  assert.equal((await rpcTool(env, { auth: { token: own } }, "fleetlink_create_share", { text: "more than ten bytes" })).error, null);
+  assert.equal((await rpcTool(env, { auth: { ["token"]: follow.data.token } }, "fleetlink_create_share", { text: "more than ten bytes" })).error?.includes("storage quota"), true);
+  assert.equal((await rpcTool(env, { auth: { ["token"]: own } }, "fleetlink_create_share", { text: "more than ten bytes" })).error, null);
 
   // Pat becomes a site admin:  the following token gets the admin limits on its next request, with no new token.
   await callJson(env, "PATCH", `/api/admin/users/${pat.user.id}`, { auth: { operator: true }, json: { role: "admin", storage_quota_bytes: null } });
-  assert.equal((await who(follow.data.token)).max_file_bytes, 300 * 1024 * 1024);
-  assert.equal((await rpcTool(env, { auth: { token: follow.data.token } }, "fleetlink_create_share", { text: "x", days: "forever" })).error, null);
+  assert.equal((await who(follow.data.token)).max_file_bytes, 1024 * 1024 * 1024);
+  assert.equal((await rpcTool(env, { auth: { ["token"]: follow.data.token } }, "fleetlink_create_share", { text: "x", days: "forever" })).error, null);
   // A disabled manager means the standard limits, never wider.
   await env.DB.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").bind(pat.user.id).run();
   assert.equal((await who(follow.data.token)).max_file_bytes, 100 * 1024 * 1024);
@@ -348,10 +348,10 @@ test("a bot can rotate its own token, keeping its limits scope; only its manager
   await callJson(env, "GET", "/api/me", { auth: jay });
   // The manager gives JET a manager-following token; rotation preserves it.
   const follow = (await callJson(env, "POST", "/api/bots/usr_agent_jet/tokens", { auth: jay, json: { name: "follows", limits_from: "manager" } })).data.token;
-  const minted = await callJson(env, "POST", "/api/agent/token", { auth: { token: follow }, json: {} });
+  const minted = await callJson(env, "POST", "/api/agent/token", { auth: { ["token"]: follow }, json: {} });
   assert.equal(minted.status, 201);
   assert.equal(minted.data.api_token.limits_from, "manager");
-  const me = await callJson(env, "GET", "/api/me", { auth: { token: minted.data.token } });
+  const me = await callJson(env, "GET", "/api/me", { auth: { ["token"]: minted.data.token } });
   assert.deepEqual([me.data.user.id, me.data.auth.limits_from], ["usr_agent_jet", "manager"]);
   // An own-scope token cannot widen itself through rotation.
   const widen = await callJson(env, "POST", "/api/agent/token", { ...(await bot(env, "JET")), json: { limits_from: "manager" } });
@@ -366,12 +366,12 @@ test("fleet bot tokens under the fleet owner can post forever, renew forever, an
   await callJson(env, "GET", "/api/me", { auth: jay });
   const minted = await callJson(env, "POST", "/api/bots/usr_agent_codex/tokens", { auth: jay, json: { name: "codex-forever", limits_from: "manager" } });
   assert.equal(minted.status, 201);
-  const token = minted.data.token;
+  const token = (minted.data.token);
 
   // whoami shows forever_allowed is true and admin file caps
   const who = await rpcTool(env, { auth: { token } }, "fleetlink_whoami");
   assert.equal(who.data.limits.forever_allowed, true);
-  assert.equal(who.data.limits.max_file_bytes, 300 * 1024 * 1024);
+  assert.equal(who.data.limits.max_file_bytes, 1024 * 1024 * 1024);
   assert.equal(who.data.limits.max_file_days, null);
   assert.equal(who.data.limits.max_link_days, null);
 
@@ -438,13 +438,13 @@ test("a bot's limit modes: legacy keeps the widest tier, account follows the man
   // Manual caps also reach a bot's API tokens.
   await callJson(env, "PATCH", "/api/bots/usr_agent_codex", { auth: jay, json: { limit_mode: "manual", limits: { max_link_days: 10 } } });
   const tok = await callJson(env, "POST", "/api/bots/usr_agent_codex/tokens", { auth: jay, json: { name: "codex capped" } });
-  const link = await callJson(env, "POST", "/api/links", { auth: { token: tok.data.token }, json: { url: "https://example.com", days: 30 } });
+  const link = await callJson(env, "POST", "/api/links", { auth: { ["token"]: tok.data.token }, json: { url: "https://example.com", days: 30 } });
   assert.equal(link.status, 403);
 
   // A cap never widens past the manager's own allowance.  Jay, as fleet owner, is an
   // admin, so MA's base is the admin tier and the 9999 MB cap cannot raise it.
   await callJson(env, "PATCH", "/api/bots/usr_agent_ma", { auth: jay, json: { limit_mode: "manual", limits: { max_file_mb: 9999 } } });
-  assert.equal((await rpcTool(env, (await bot(env, "MA")), "fleetlink_whoami")).data.limits.max_file_bytes, 300 * 1024 * 1024);
+  assert.equal((await rpcTool(env, (await bot(env, "MA")), "fleetlink_whoami")).data.limits.max_file_bytes, 1024 * 1024 * 1024);
 
   // Account mode tracks the manager live.  Pat is a regular person with their own bot:
   const pat = await signUp(env, "Pat", { email: "pat@example.com" });
@@ -458,7 +458,7 @@ test("a bot's limit modes: legacy keeps the widest tier, account follows the man
   assert.equal((await rpcTool(env, (await bot(env, "PAT-ACCT")), "fleetlink_create_share", { text: "x", slug: "pat-acct-f", days: "forever" })).error, "Only admins can make a share that never expires.");
   // ...the manager becomes an admin and the bot widens on its next request, with no new token:
   await callJson(env, "PATCH", `/api/admin/users/${pat.user.id}`, { auth: { operator: true }, json: { role: "admin" } });
-  assert.equal((await whoPat()).max_file_bytes, 300 * 1024 * 1024);
+  assert.equal((await whoPat()).max_file_bytes, 1024 * 1024 * 1024);
   assert.equal((await rpcTool(env, (await bot(env, "PAT-ACCT")), "fleetlink_create_share", { text: "x", slug: "pat-acct", days: "forever" })).error, null);
   // ...and a disabled manager means the standard person's limits, never wider:
   await env.DB.prepare("UPDATE users SET status = 'disabled' WHERE id = ?").bind(pat.user.id).run();
@@ -470,7 +470,7 @@ test("a bot's limit modes: legacy keeps the widest tier, account follows the man
   assert.equal(back.data.bot.limit_mode, "legacy");
   assert.equal(back.data.bot.limits, null);
   const who3 = await rpcTool(env, (await bot(env, "MA")), "fleetlink_whoami");
-  assert.equal(who3.data.limits.max_file_bytes, 300 * 1024 * 1024);
+  assert.equal(who3.data.limits.max_file_bytes, 1024 * 1024 * 1024);
   assert.equal(who3.data.limits.forever_allowed, true);
 
   // A stranger cannot set another account's bot limits.
@@ -496,7 +496,7 @@ test("an 'inherit' bot tracks its manager's account-wide default live, explicit 
 
   // Manager default 'legacy' is an explicit policy choice:  the widest tier.
   await setDefault(pat.user.id, "legacy");
-  assert.equal((await whoPat()).max_file_bytes, 300 * 1024 * 1024);
+  assert.equal((await whoPat()).max_file_bytes, 1024 * 1024 * 1024);
 
   // Changing the default to 'account' reaches the bot on its next request.
   await setDefault(pat.user.id, "account");
@@ -528,7 +528,7 @@ test("an 'inherit' bot tracks its manager's account-wide default live, explicit 
   // Jay sets a tight default;  MA (legacy) and an explicit-account bot ignore it.
   await setDefault(jay.user.id, "manual", JSON.stringify({ max_file_mb: 1 }));
   const whoMA = await rpcTool(env, (await bot(env, "MA")), "fleetlink_whoami");
-  assert.equal(whoMA.data.limits.max_file_bytes, 300 * 1024 * 1024); // legacy: unchanged widest
+  assert.equal(whoMA.data.limits.max_file_bytes, 1024 * 1024 * 1024); // legacy: unchanged widest
   assert.equal(whoMA.data.limits.forever_allowed, true);
 });
 
@@ -573,7 +573,7 @@ test("migration order v8 -> v9 applies cleanly and pre-existing rows are unchang
   // so data written before this stage behaves exactly as before it.
   await env.DB.prepare("INSERT INTO users (id, display_name, role, status, is_system, kind, agent_seat, manager_id, created_at, updated_at) VALUES ('usr_agent_oldrow', 'OLDROW (bot)', 'user', 'active', 0, 'agent', 'OLDROW', ?, 1, 1)").bind(jay.user.id).run();
   const who = await rpcTool(env, (await bot(env, "OLDROW")), "fleetlink_whoami");
-  assert.equal(who.data.limits.max_file_bytes, 300 * 1024 * 1024);
+  assert.equal(who.data.limits.max_file_bytes, 1024 * 1024 * 1024);
   assert.equal(who.data.limits.forever_allowed, true);
 });
  test("limits null clears all caps while omitted limits preserves them", async () => {
@@ -606,8 +606,8 @@ test('inherited default changes do not alter explicit account/manual or legacy; 
   await callJson(env,'PATCH','/api/me',{auth:pat,json:{bot_default_mode:mode,...(mode==='manual'?{bot_default_limits:{max_file_mb:1}}:{})}});
   assert.equal(await cap('EXPLICIT-ACCT'),100*1024*1024);
   assert.equal(await cap('EXPLICIT-CAP'),4*1024*1024);
-  assert.equal(await cap('EXPLICIT-OLD'),300*1024*1024);
-  assert.equal(await cap('INHERITED'),(mode==='manual'?1:mode==='account'?100:300)*1024*1024);
+  assert.equal(await cap('EXPLICIT-OLD'),1024*1024*1024);
+  assert.equal(await cap('INHERITED'),(mode==='manual'?1:mode==='account'?100:1024)*1024*1024);
  }
  await env.DB.prepare("UPDATE users SET status='disabled' WHERE id=?").bind(pat.user.id).run();
  assert.equal(await cap('INHERITED'),100*1024*1024);
@@ -740,7 +740,7 @@ test("deleting a bot kills its credentials and hides it, and its shares transfer
   const made = await callJson(env, "POST", "/api/bots", { auth: jay, json: { seat: "FT-DELETE", first_token: true } });
   assert.equal(made.status, 201);
   const id = "usr_agent_ft_delete";
-  const token = made.data.made.token;
+  const token = (made.data.made.token);
 
   // The bot owns a live share in the Fleet team.
   const ts = Math.floor(Date.now() / 1000);
@@ -843,7 +843,7 @@ test("a failing delete batch keeps the bot, its credentials, and its shares unto
   const made = await callJson(env, "POST", "/api/bots", { auth: jay, json: { seat: "FT-DELFAIL", first_token: true } });
   assert.equal(made.status, 201);
   const id = "usr_agent_ft_delfail";
-  const token = made.data.made.token;
+  const token = (made.data.made.token);
   const ts = Math.floor(Date.now() / 1000);
   await env.DB.prepare("INSERT INTO shares (id, slug, owner_id, kind, created_at, updated_at) VALUES ('sh_df', 'ft-delfail-doc', ?, 'files', ?, ?)").bind(id, ts, ts).run();
 

@@ -3,12 +3,19 @@ import { z } from "zod";
 import { badRequest, HttpError, iso, json, parseWith, readBody, text, wantsJson } from "../http.mjs";
 import { requireShareAccess, shareAccess } from "../policy.mjs";
 import {
-  createShare, CreateShareBody, deleteShare, deleteShareFile, fullLimits, getShareBySlug, isExpired, listShares,
-  loadShareFor, LIMITS, publicShare, purgeShare, putShareFile, renewShare, shareFiles, tier, updateShare, UpdateShareBody
+  abortMultipartFile, completeMultipartFile, createShare, CreateShareBody, deleteShare, deleteShareFile, fullLimits, getShareBySlug, isExpired, listShares,
+  loadShareFor, LIMITS, publicShare, purgeShare, putShareFile, renewShare, shareFiles, startMultipartFile, tier, updateShare, UpdateShareBody,
+  uploadMultipartFilePart
 } from "../shares.mjs";
 import { createUploadGrant, UploadGrantInput, useUploadGrant } from "../uploads.mjs";
 
 const RenewBody = z.object({ days: z.union([z.number(), z.string().max(20)]).nullable().optional() }).strict();
+const MultipartStartBody = z.object({ size: z.number().int().nonnegative(), content_type: z.string().max(200).optional() }).strict();
+const MultipartCompleteBody = z.object({
+  upload_id: z.string().min(1).max(200),
+  parts: z.array(z.object({ part_number: z.number().int(), etag: z.string().min(1).max(300) }).strict()).min(1).max(10000)
+}).strict();
+const MultipartAbortBody = z.object({ upload_id: z.string().min(1).max(200) }).strict();
 const LegacyRenewBody = z.object({ slug: z.string().trim().min(1).max(200), days: z.union([z.number(), z.string().max(20)]).nullable().optional() }).strict();
 const LegacyDeleteBody = z.object({
   slug: z.string().trim().min(1).max(200).optional(),
@@ -178,6 +185,45 @@ export function shareRoutes(router) {
     await deleteShareFile(ctx.env, share, ctx.params.path);
     const fresh = await getShareBySlug(ctx.env, share.slug);
     return json({ share: await detail(ctx, principal, fresh, access) });
+  });
+
+  // Chunked uploads:  the Cloudflare edge refuses request bodies over ~100 MB
+  // before the worker runs, so a large file arrives as R2 multipart parts,
+  // each its own request.  Start declares the total size (limits are checked
+  // against it), parts stream to R2, complete records the file, abort drops it.
+  router.on("POST", "/api/shares/:slug/multipart/start/*path", async (ctx) => {
+    const principal = await ctx.auth();
+    const { share } = await loadShareFor(ctx.env, principal, ctx.params.slug, "edit");
+    const input = parseWith(MultipartStartBody, await readBody(ctx.request));
+    const started = await startMultipartFile(ctx.env, principal, share, { path: ctx.params.path, size: input.size, contentType: input.content_type, settings: await ctx.settings() });
+    return json({ upload: started }, 201);
+  });
+  router.on("PUT", "/api/shares/:slug/multipart/part/*path", async (ctx) => {
+    const principal = await ctx.auth();
+    const { share } = await loadShareFor(ctx.env, principal, ctx.params.slug, "edit");
+    const part = await uploadMultipartFilePart(ctx.env, principal, share, {
+      path: ctx.params.path,
+      uploadId: ctx.url.searchParams.get("upload") ?? "",
+      partNumber: Number(ctx.url.searchParams.get("part")),
+      body: ctx.request.body ?? new Uint8Array(0),
+      size: contentLength(ctx.request)
+    });
+    return json({ part });
+  });
+  router.on("POST", "/api/shares/:slug/multipart/complete/*path", async (ctx) => {
+    const principal = await ctx.auth();
+    const { share, access } = await loadShareFor(ctx.env, principal, ctx.params.slug, "edit");
+    const input = parseWith(MultipartCompleteBody, await readBody(ctx.request));
+    const stored = await completeMultipartFile(ctx.env, principal, share, { path: ctx.params.path, uploadId: input.upload_id, parts: input.parts, settings: await ctx.settings() });
+    const origin = await ctx.shareOrigin();
+    const fresh = await getShareBySlug(ctx.env, share.slug);
+    return json({ file: stored, share: await detail(ctx, principal, fresh, access), url: `${origin}/${fresh.slug}/${stored.path.split("/").map(encodeURIComponent).join("/")}` }, 201);
+  });
+  router.on("POST", "/api/shares/:slug/multipart/abort/*path", async (ctx) => {
+    const principal = await ctx.auth();
+    const { share } = await loadShareFor(ctx.env, principal, ctx.params.slug, "edit");
+    const input = parseWith(MultipartAbortBody, await readBody(ctx.request));
+    return json(await abortMultipartFile(ctx.env, principal, share, { path: ctx.params.path, uploadId: input.upload_id }));
   });
 
   router.on("POST", "/api/shares/:slug/upload-url", async (ctx) => {

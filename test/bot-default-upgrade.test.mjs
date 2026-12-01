@@ -24,7 +24,7 @@ test('real staged upgrade: schema7 rows -> immutable 139 v8 -> 141 v9, fresh ins
  assert.equal(MIGRATIONS.find(m=>m.version===8).sql,shipped139v8);
  await db.batch([...splitStatements(shipped139v8).map(s=>db.prepare(s)),db.prepare("INSERT INTO schema_migrations VALUES (8,'agent_limits',1)")]);
  // New code can read old explicit policies during the rollout, no flag present.
- assert.equal((await limits(db,'usr_agent_ma')).fileBytes,300*1024*1024);
+ assert.equal((await limits(db,'usr_agent_ma')).fileBytes,1024*1024*1024);
  await db.prepare("UPDATE users SET agent_limit_mode='account' WHERE id='usr_agent_ma'").run();
  assert.equal((await limits(db,'usr_agent_ma')).fileBytes,100*1024*1024);
  await db.prepare("UPDATE users SET agent_limit_mode='manual', agent_limits='{\"max_file_mb\":2}' WHERE id='usr_agent_codex'").run();
@@ -47,7 +47,7 @@ test('real staged upgrade: schema7 rows -> immutable 139 v8 -> 141 v9, fresh ins
  // (their existing shares keep their current visibility).
  assert.equal((await read(db,'upgrade-person')).bot_team_only,1);
  const fresh=await memoryD1(); await migrate(fresh); await migrate(fresh);
- assert.equal((await fresh.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,11);
+ assert.equal((await fresh.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,12);
 });
 
 test('request dispatch migrates v8 before the new bot INSERT writes its v9 flag', async()=>{
@@ -62,5 +62,5 @@ test('request dispatch migrates v8 before the new bot INSERT writes its v9 flag'
  const made=await callJson(env,'POST','/api/bots',{auth:pat,json:{seat:'ROLLOUT'}});
  assert.equal(made.status,201);
  assert.equal((await read(db,'usr_agent_rollout')).agent_inherits_defaults,1);
- assert.equal((await db.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,11);
+ assert.equal((await db.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,12);
 });

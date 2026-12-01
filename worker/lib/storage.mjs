@@ -13,17 +13,44 @@ export function objectKey(shareId, path) {
   return `${STORAGE_PREFIX}${shareId}/${path}`;
 }
 
-export async function putObject(env, key, body, { contentType, size } = {}) {
-  const options = { httpMetadata: contentType ? { contentType } : undefined };
-  let payload = body;
-  // R2 needs a known length for a stream.  A Content-Length request body has one;
-  // anything else is wrapped so the length is declared up front.
-  if (size != null && body && typeof body.pipeTo === "function" && typeof FixedLengthStream === "function") {
+/** Give a stream a declared length when the platform supports it, so R2 accepts it. */
+function withLength(body, size) {
+  if (size != null && Number.isFinite(size) && body && typeof body.pipeTo === "function" && typeof FixedLengthStream === "function") {
     const fixed = new FixedLengthStream(size);
     body.pipeTo(fixed.writable).catch(() => {});
-    payload = fixed.readable;
+    return fixed.readable;
   }
-  return bucket(env).put(key, payload, options);
+  return body;
+}
+
+export async function putObject(env, key, body, { contentType, size } = {}) {
+  const options = { httpMetadata: contentType ? { contentType } : undefined };
+  // R2 needs a known length for a stream.  A Content-Length request body has one;
+  // anything else is wrapped so the length is declared up front.
+  return bucket(env).put(key, withLength(body, size), options);
+}
+
+/**
+ * Chunked uploads.  The Cloudflare edge refuses request bodies over ~100 MB
+ * before the worker runs, so large files arrive as a set of R2 multipart
+ * parts, each its own request.
+ */
+export async function createMultipart(env, key, { contentType } = {}) {
+  const options = { httpMetadata: contentType ? { contentType } : undefined };
+  return bucket(env).createMultipartUpload(key, options);
+}
+
+/** Reconnect to an in-progress multipart upload; a pure local handle, no R2 call. */
+export function resumeMultipart(env, key, uploadId) {
+  return bucket(env).resumeMultipartUpload(key, uploadId);
+}
+
+export async function uploadMultipartPart(multipart, partNumber, body, { size } = {}) {
+  return multipart.uploadPart(partNumber, withLength(body, size));
+}
+
+export async function headObject(env, key) {
+  return bucket(env).head(key);
 }
 
 export async function deleteKeys(env, keys) {

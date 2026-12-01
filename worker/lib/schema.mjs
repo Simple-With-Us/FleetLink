@@ -324,6 +324,22 @@ UPDATE users SET status = 'deleted', role = 'user', email = NULL, display_name =
   // them (no retroactive resharing).
   { version: 11, name: "bot_team_only", sql: `
 ALTER TABLE users ADD COLUMN bot_team_only INTEGER NOT NULL DEFAULT 1 CHECK (bot_team_only IN (0, 1));
+` },
+  // Chunked uploads:  one row per in-progress R2 multipart upload, so part
+  // requests on any isolate find the upload id.  A row lives from start to
+  // complete or abort;  the UNIQUE key lets a retrying client resume the
+  // upload it already started for a share path.
+  { version: 12, name: "multipart_uploads", sql: `
+CREATE TABLE multipart_uploads (
+  id TEXT PRIMARY KEY,
+  share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  content_type TEXT,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (share_id, path)
+);
 ` }
 ];
 

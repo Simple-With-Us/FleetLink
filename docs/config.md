@@ -37,7 +37,7 @@ Code constants in `worker/lib/shares.mjs`, not settings.
 
 | Limit | Person | Admin |
 | --- | --- | --- |
-| File size | 100 MB | 300 MB |
+| File size | 100 MB | 1 GB |
 | Share size | 500 MB | 1 GB |
 | Files per share | 500 | 2,000 |
 | File share lifetime | 7 days, default 3 | any, or forever up to 500 MB |
