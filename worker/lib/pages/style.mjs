@@ -116,7 +116,16 @@ main:has(.status-card) { display: flex; align-items: center; justify-content: ce
 .mt { margin-top: 1rem; }
 .end { align-self: end; }
 #share-search .end { display: flex; gap: 0.5rem; }
-#share-search .end button { flex: 1 1 0; white-space: nowrap; }
+#share-search .end button { flex: 0 0 auto; white-space: nowrap; }
+
+/* Dashboard shares: filters, chips, and the count share one wrapping row. */
+.share-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1.25rem; margin-bottom: 0.4rem; }
+#share-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.75rem; }
+#share-search .scope { flex: 0 1 150px; }
+#share-search .grow { flex: 1 1 200px; max-width: 340px; }
+#share-search .end { align-self: flex-end; }
+.share-controls .chip-row { margin: 0; }
+.share-controls .share-summary { margin: 0 0 0.45rem auto; align-self: center; }
 label { display: block; font-weight: 600; font-size: 0.92rem; margin: 0.7rem 0 0.3rem; }
 label.check { display: flex; gap: 0.5rem; align-items: center; font-weight: 500; }
 input[type=text], input[type=email], input[type=url], input[type=password], input[type=number], input[type=search], input[type=datetime-local], select, textarea {
@@ -178,7 +187,7 @@ td .rowmenu { position: relative; }
 .pill.red { background: var(--bad-soft); color: var(--bad); }
 .pill.amber { background: #fff4dc; color: var(--gold-dark); }
 .pill.blue { background: #e0f2fe; color: #0284c7; }
-.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; flex-wrap: wrap; }
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; flex-wrap: wrap; }
 .tabs button { background: none; border: none; color: var(--muted); border-bottom: 3px solid transparent; border-radius: 0; padding: 0.65rem 0.95rem; }
 .tabs button:hover { background: none; color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); }
@@ -316,18 +325,19 @@ td .rowmenu { position: relative; }
 .auth-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 880px; margin: 0 auto; }
 
 /* Dashboard and admin header */
-.dash-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.dash-head { display: flex; justify-content: flex-start; align-items: flex-end; gap: 0.75rem 1.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
 .dash-head h1 { margin: 0; }
-.dash-head .usage { min-width: 260px; flex: 0 1 360px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.8rem 1rem; box-shadow: var(--shadow); }
+.dash-head .usage { min-width: 0; flex: 0 1 auto; max-width: 300px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.85rem; box-shadow: var(--shadow); }
 .dash-head .usage p { margin: 0; }
 
 /* Wider desktop dashboard: traffic metrics and controls sit in the head row. */
 .dash-page .wrap { max-width: 1440px; }
 .dash-page .top .bar { max-width: 1440px; }
-.dash-head .head-metrics { display: flex; gap: .75rem; flex-wrap: wrap; flex: 1 1 auto; }
-.dash-head .head-metrics .card { padding: .55rem .9rem; min-width: 132px; flex: 1 1 0; }
-.dash-head .head-metrics .metric { font-size: 1.25rem; }
-.dash-head .head-controls { flex: 0 0 auto; align-items: flex-end; flex-wrap: wrap; }
+.dash-head .head-metrics { display: flex; gap: .5rem; flex-wrap: wrap; flex: 0 1 auto; }
+.dash-head .head-metrics .card { padding: .4rem .75rem; min-width: 0; flex: 0 0 auto; margin-bottom: 0; display: flex; align-items: baseline; gap: 0.4rem; }
+.dash-head .head-metrics .card p { margin: 0; }
+.dash-head .head-metrics .metric { font-size: 1.05rem; }
+.dash-head .head-controls { flex: 0 0 auto; margin-left: auto; align-items: flex-end; flex-wrap: wrap; }
 
 /* Shares table: selection column, bulk bar, numeric traffic columns. */
 .select-col { width: 3rem; text-align: center; }

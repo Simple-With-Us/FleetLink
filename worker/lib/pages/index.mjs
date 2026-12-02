@@ -86,13 +86,13 @@ function dashboard(ctx, principal) {
     body: `<div id="dashboard" data-admin="${principal.isAdmin ? "1" : "0"}">
       <div class="dash-head">
         <div><p class="eyebrow">Your dashboard</p><h1 id="hello">Dashboard</h1></div>
-        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
         <div id="analytics-summary" class="grid head-metrics"><div class="card"><p class="small muted">Loading…</p></div></div>
         <div class="actions head-controls">
           <div><label for="analytics-scope">Show</label><select id="analytics-scope"><option value="mine">My shares</option><option value="teams">My teams</option>${principal.isAdmin ? '<option value="all">Everyone (admin)</option>' : ""}</select></div>
           <div><label for="analytics-days">Last</label><select id="analytics-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
           <button type="button" id="analytics-refresh" class="secondary" title="Refresh traffic">↻ Refresh</button>
         </div>
+        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
       </div>
       <div class="tabs" role="tablist" aria-label="Dashboard sections">
         <button type="button" role="tab" data-tab="shares">Shares</button>
@@ -104,9 +104,10 @@ function dashboard(ctx, principal) {
       </div>
 
       <section id="panel-shares" role="tabpanel">
-        <form id="share-search" class="row">
-          <div><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My shares</option></select></div>
-          <div><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
+        <div class="share-controls">
+        <form id="share-search">
+          <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My shares</option></select></div>
+          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
           <div class="end"><button type="submit" class="secondary">Search</button> <button type="button" id="share-refresh" class="secondary" title="Refresh shares">↻ Refresh</button></div>
         </form>
         <div class="chip-row" id="share-chips">
@@ -119,6 +120,7 @@ function dashboard(ctx, principal) {
           <button type="button" class="chip" data-filter="password">Password</button>
         </div>
         <div id="share-summary" class="share-summary"></div>
+        </div>
         <div id="share-bulk" class="actions bulk-bar" hidden></div>
         ${table("share-rows", [['<label class="select-hit"><input type="checkbox" id="share-select-all" aria-label="Select all shares"></label>', "select-col"], ["Name", "sortable", "name"], ["Contents", "sortable", "contents"], ["Owner", "hide-sm sortable", "owner"], ["Views", "sortable", "views"], ["Downloads", "sortable", "downloads"], ["Expires", "sortable", "expires"], ["", ""]])}
         <p id="share-empty" class="empty" hidden>Nothing here yet.&#160; Use New Share to make a link.</p>
