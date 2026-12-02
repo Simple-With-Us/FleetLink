@@ -131,10 +131,10 @@ function dashboard(ctx, principal) {
       <div id="panel-analytics" class="analytics">
         <p class="small muted">FleetLink counts each public view and download it serves, by day (UTC).&#160; Password unlocks, folder listings, short-link opens, and file bytes are included.&#160; A view can take up to a few seconds to appear.</p>
         <h3>Busiest Shares</h3>
-        <div class="table-wrap"><table><thead><tr><th>Share</th><th>Views</th><th>Downloads</th><th>Bytes</th></tr></thead><tbody id="analytics-top"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Share</th><th>Views</th><th>Downloads</th><th>Traffic</th></tr></thead><tbody id="analytics-top"></tbody></table></div>
         <p id="analytics-top-empty" class="empty" hidden>No traffic in this window.</p>
         <h3>Daily</h3>
-        <div class="table-wrap"><table><thead><tr><th>Day</th><th>Views</th><th>Downloads</th><th>Bytes</th></tr></thead><tbody id="analytics-series"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Day</th><th>Views</th><th>Downloads</th><th>Traffic</th></tr></thead><tbody id="analytics-series"></tbody></table></div>
         <p id="analytics-series-empty" class="empty" hidden>No traffic in this window.</p>
         ${principal.isAdmin ? `<div class="card" id="cf-analytics">
           <div class="actions split">

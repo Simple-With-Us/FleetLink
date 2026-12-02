@@ -349,6 +349,8 @@ td .rowmenu { position: relative; }
 .select-col { width: 3rem; text-align: center; }
 td.select-col, th.select-col { text-align: center; }
 .select-hit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; cursor: pointer; }
+th .select-hit { min-width: 0; min-height: 0; }
+thead th { vertical-align: middle; }
 .share-select, #share-select-all { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--brand); }
 .bulk-bar { margin: .5rem 0; padding: .5rem .75rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); align-items: center; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
