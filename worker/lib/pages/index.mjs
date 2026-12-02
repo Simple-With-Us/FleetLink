@@ -99,9 +99,8 @@ function dashboard(ctx, principal) {
           <button type="button" role="tab" data-tab="account">Account</button>
         </div>
         <div class="actions head-controls">
-          <div><label for="analytics-scope">Show</label><select id="analytics-scope"><option value="mine">My Shares</option><option value="teams">My Teams</option>${principal.isAdmin ? '<option value="all">Everyone (Admin)</option>' : ""}</select></div>
           <div><label for="analytics-days">Last</label><select id="analytics-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
-          <button type="button" id="analytics-refresh" class="secondary" title="Refresh traffic">↻ Refresh</button>
+          <button type="button" id="analytics-refresh" class="secondary" title="Refresh shares and traffic">↻ Refresh</button>
         </div>
       </div>
 
@@ -110,7 +109,7 @@ function dashboard(ctx, principal) {
         <form id="share-search">
           <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My Shares</option></select></div>
           <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
-          <div class="end"><button type="submit" class="secondary">Search</button> <button type="button" id="share-refresh" class="secondary" title="Refresh shares">↻ Refresh</button></div>
+          <div class="end"><button type="submit" class="secondary">Search</button></div>
         </form>
         <div class="chip-row" id="share-chips">
           <button type="button" class="chip active" data-filter="all">All</button>
@@ -131,10 +130,10 @@ function dashboard(ctx, principal) {
       <div id="panel-analytics" class="analytics">
         <p class="small muted">FleetLink counts each public view and download it serves, by day (UTC).&#160; Password unlocks, folder listings, short-link opens, and file bytes are included.&#160; A view can take up to a few seconds to appear.</p>
         <h3>Busiest Shares</h3>
-        <div class="table-wrap"><table><thead><tr><th>Share</th><th>Views</th><th>Downloads</th><th>Bytes</th></tr></thead><tbody id="analytics-top"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Share</th><th>Views</th><th>Downloads</th><th>Traffic</th></tr></thead><tbody id="analytics-top"></tbody></table></div>
         <p id="analytics-top-empty" class="empty" hidden>No traffic in this window.</p>
         <h3>Daily</h3>
-        <div class="table-wrap"><table><thead><tr><th>Day</th><th>Views</th><th>Downloads</th><th>Bytes</th></tr></thead><tbody id="analytics-series"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>Day</th><th>Views</th><th>Downloads</th><th>Traffic</th></tr></thead><tbody id="analytics-series"></tbody></table></div>
         <p id="analytics-series-empty" class="empty" hidden>No traffic in this window.</p>
         ${principal.isAdmin ? `<div class="card" id="cf-analytics">
           <div class="actions split">

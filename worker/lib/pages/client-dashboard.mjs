@@ -627,7 +627,10 @@ export const DASHBOARD_JS = String.raw`
     var summary = document.getElementById("analytics-summary");
     if (!summary) return;
     var days = analyticsValue("analytics-days") || "30";
-    var scope = analyticsValue("analytics-scope") || "mine";
+    // One "Show" control: the shares list picks the scope, and the traffic pills follow it
+    // when it is one traffic can be counted for.
+    var picked = analyticsValue("share-scope");
+    var scope = picked === "teams" || picked === "all" ? picked : "mine";
     var data = await fetchAnalytics(days, scope);
     if (seq !== analyticsSeq) return;
     summary.replaceChildren(
@@ -649,6 +652,7 @@ export const DASHBOARD_JS = String.raw`
         h("td", { class: "small", text: FL.bytes(s.bytes) })));
     });
     document.getElementById("analytics-top-empty").hidden = data.top.length > 0;
+    top.closest(".table-wrap").hidden = data.top.length === 0;
     var series = document.getElementById("analytics-series");
     series.replaceChildren();
     data.series.slice().reverse().forEach(function (r) {
@@ -659,6 +663,7 @@ export const DASHBOARD_JS = String.raw`
         h("td", { class: "small", text: FL.bytes(r.bytes) })));
     });
     document.getElementById("analytics-series-empty").hidden = data.series.length > 0;
+    series.closest(".table-wrap").hidden = data.series.length === 0;
     if (isAdmin) await loadCloudflare();
   }
 
@@ -1007,7 +1012,7 @@ export const DASHBOARD_JS = String.raw`
   }
 
   // Wire up
-  document.getElementById("share-scope").addEventListener("change", function () { loadShares(false).catch(FL.fail); });
+  document.getElementById("share-scope").addEventListener("change", function () { loadShares(false).catch(FL.fail); loadAnalytics().catch(FL.fail); });
   document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); loadShares(false).catch(FL.fail); });
   document.getElementById("share-more").addEventListener("click", function () { loadShares(true).catch(FL.fail); });
   document.getElementById("new-files").addEventListener("submit", uploadFiles);
@@ -1370,20 +1375,14 @@ export const DASHBOARD_JS = String.raw`
     });
   }
 
-  var refreshBtn = document.getElementById("share-refresh");
-  if (refreshBtn) {
-    refreshBtn.addEventListener("click", function () {
-      loadShares(false);
-      loadMe();
-    });
-  }
-
   var analyticsDays = document.getElementById("analytics-days");
   if (analyticsDays) analyticsDays.addEventListener("change", function () { loadAnalytics().catch(FL.fail); });
-  var analyticsScope = document.getElementById("analytics-scope");
-  if (analyticsScope) analyticsScope.addEventListener("change", function () { loadAnalytics().catch(FL.fail); });
   var analyticsRefresh = document.getElementById("analytics-refresh");
-  if (analyticsRefresh) analyticsRefresh.addEventListener("click", function () { loadAnalytics().catch(FL.fail); });
+  if (analyticsRefresh) analyticsRefresh.addEventListener("click", function () {
+    loadShares(false).catch(FL.fail);
+    loadMe().catch(FL.fail);
+    loadAnalytics().catch(FL.fail);
+  });
   var cfDays = document.getElementById("cf-days");
   if (cfDays) cfDays.addEventListener("change", function () { loadCloudflare().catch(FL.fail); });
   var cfRefresh = document.getElementById("cf-refresh");
