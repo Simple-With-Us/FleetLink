@@ -86,13 +86,13 @@ function dashboard(ctx, principal) {
     body: `<div id="dashboard" data-admin="${principal.isAdmin ? "1" : "0"}">
       <div class="dash-head">
         <div><p class="eyebrow">Your dashboard</p><h1 id="hello">Dashboard</h1></div>
-        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
         <div id="analytics-summary" class="grid head-metrics"><div class="card"><p class="small muted">Loading…</p></div></div>
         <div class="actions head-controls">
           <div><label for="analytics-scope">Show</label><select id="analytics-scope"><option value="mine">My shares</option><option value="teams">My teams</option>${principal.isAdmin ? '<option value="all">Everyone (admin)</option>' : ""}</select></div>
           <div><label for="analytics-days">Last</label><select id="analytics-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
           <button type="button" id="analytics-refresh" class="secondary" title="Refresh traffic">↻ Refresh</button>
         </div>
+        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
       </div>
       <div class="tabs" role="tablist" aria-label="Dashboard sections">
         <button type="button" role="tab" data-tab="shares">Shares</button>
