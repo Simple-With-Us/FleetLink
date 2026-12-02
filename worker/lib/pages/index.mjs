@@ -99,9 +99,8 @@ function dashboard(ctx, principal) {
           <button type="button" role="tab" data-tab="account">Account</button>
         </div>
         <div class="actions head-controls">
-          <div><label for="analytics-scope">Show</label><select id="analytics-scope"><option value="mine">My Shares</option><option value="teams">My Teams</option>${principal.isAdmin ? '<option value="all">Everyone (Admin)</option>' : ""}</select></div>
           <div><label for="analytics-days">Last</label><select id="analytics-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
-          <button type="button" id="analytics-refresh" class="secondary" title="Refresh traffic">↻ Refresh</button>
+          <button type="button" id="analytics-refresh" class="secondary" title="Refresh shares and traffic">↻ Refresh</button>
         </div>
       </div>
 
@@ -110,7 +109,7 @@ function dashboard(ctx, principal) {
         <form id="share-search">
           <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My Shares</option></select></div>
           <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
-          <div class="end"><button type="submit" class="secondary">Search</button> <button type="button" id="share-refresh" class="secondary" title="Refresh shares">↻ Refresh</button></div>
+          <div class="end"><button type="submit" class="secondary">Search</button></div>
         </form>
         <div class="chip-row" id="share-chips">
           <button type="button" class="chip active" data-filter="all">All</button>
