@@ -420,14 +420,8 @@ export async function assertCanStore(env, principal, share, { path, size, settin
   const quota = effectiveQuotas(quotaUser, settings).storage_bytes;
   if (quota != null) {
     const usage = await userUsage(env.DB, owner.id);
-    // An old link (source 'legacy') is exempt only until someone stores into
-    // it:  then it becomes an ordinary share (putShareFile), so the check
-    // counts the whole share, which quota_bytes left out.
-    const legacy = fresh?.source === "legacy" ? Number(fresh?.total_bytes ?? 0) : 0;
-    if (usage.quota_bytes + legacy - replacing + size > quota) {
-      throw new HttpError(413, legacy
-        ? `Adding to this old link makes it count toward your ${formatBytes(quota)} storage quota, which that would pass.  Delete or let some shares expire first.`
-        : `That would pass the ${formatBytes(quota)} storage quota for this account.  Delete or let some shares expire first.`);
+    if (usage.quota_bytes - replacing + size > quota) {
+      throw new HttpError(413, `That would pass the ${formatBytes(quota)} storage quota for this account.  Delete or let some shares expire first.`);
     }
   }
 }
@@ -455,11 +449,6 @@ async function recordShareFile(env, principal, share, { path, size, contentType 
     share.id, path, key, size, contentType, now()
   );
   await recount(env, share.id);
-  // A new upload makes an old link an ordinary share:  from now on all of it counts toward the quota.
-  if (share.source === "legacy") {
-    await run(env.DB, "UPDATE shares SET source = ? WHERE id = ? AND source = 'legacy'", principal.kind === "session" ? "web" : "api", share.id);
-    share.source = principal.kind === "session" ? "web" : "api";
-  }
   return { path, size, content_type: contentType };
 }
 

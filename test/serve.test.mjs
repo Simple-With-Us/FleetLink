@@ -170,7 +170,7 @@ test("old bucket objects are adopted on first visit and by the sweep, and expire
   assert.equal(await guide.text(), "# Guide");
   const adopted = await env.DB.prepare("SELECT * FROM shares WHERE slug = 'zulip'").first();
   assert.equal(adopted.owner_id, "usr_operator");
-  assert.equal(adopted.source, "legacy");
+  assert.equal(adopted.source, "web");
   assert.equal(adopted.expires_at, null);
 
   let report;
@@ -339,23 +339,15 @@ test("old links belong to the fleet owner:  existing operator shares move once, 
   const opAfter = await callJson(env, "POST", "/api/shares", { auth: jay, json: { slug: "op-after" } });
   assert.equal(opAfter.data.share.owner.id, jay.user.id);
 
-  // Legacy shares are shown in usage but do not count against the storage quota.
+  // Adopted shares are the owner's own:  they count against the storage quota like any other.
   await env.DB.prepare("UPDATE shares SET total_bytes = 5000 WHERE slug = 'handbook'").run();
   await callJson(env, "PATCH", `/api/admin/users/${jay.user.id}`, { auth: { operator: true }, json: { storage_quota_bytes: 100 } });
   const usage = (await callJson(env, "GET", "/api/me", { auth: jay })).data.usage;
   assert.ok(usage.bytes >= 5000);
-  assert.ok(usage.legacy_bytes >= 5000);
+  assert.equal(usage.legacy_bytes, undefined);
+  assert.equal(usage.quota_bytes, usage.bytes);
   const upload = await call(env, "PUT", "/api/shares/op-after/files/small.txt", { auth: jay, body: "fits", headers: { "content-type": "text/plain" } });
-  assert.equal(upload.status, 201, "legacy bytes must not use up the owner's quota");
-  // Adding to the old link itself makes it an ordinary share, so the whole share would count:  refused here.
-  const intoOld = await call(env, "PUT", "/api/shares/handbook/files/new.txt", { auth: jay, body: "x", headers: { "content-type": "text/plain", accept: "application/json" } });
-  assert.equal(intoOld.status, 413);
-  assert.match((await intoOld.json()).error, /old link/);
-  assert.equal((await env.DB.prepare("SELECT source FROM shares WHERE slug = 'handbook'").first()).source, "legacy");
-  // With room, the upload lands and the share stops being exempt.
+  assert.equal(upload.status, 413, "adopted bytes count toward the owner's quota");
   await callJson(env, "PATCH", `/api/admin/users/${jay.user.id}`, { auth: { operator: true }, json: { storage_quota_bytes: 100000 } });
   assert.equal((await call(env, "PUT", "/api/shares/handbook/files/new.txt", { auth: jay, body: "x", headers: { "content-type": "text/plain" } })).status, 201);
-  assert.equal((await env.DB.prepare("SELECT source FROM shares WHERE slug = 'handbook'").first()).source, "web");
-  const after = (await callJson(env, "GET", "/api/me", { auth: jay })).data.usage;
-  assert.equal(after.legacy_bytes, usage.legacy_bytes - 5000, "the converted share left the legacy total");
 });

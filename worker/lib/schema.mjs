@@ -340,7 +340,12 @@ CREATE TABLE multipart_uploads (
   created_at INTEGER NOT NULL,
   UNIQUE (share_id, path)
 );
-` }
+` },
+  // One account:  shares adopted from before accounts existed were tagged
+  // 'legacy' and left out of the storage quota.  They are ordinary shares of
+  // the fleet owner's account now.  Only the tag changes;  no owner, file or
+  // row is touched.
+  { version: 13, name: "retire_legacy_tag", sql: "UPDATE shares SET source = 'web' WHERE source = 'legacy';" }
 ];
 
 /**
