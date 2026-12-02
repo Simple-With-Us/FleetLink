@@ -31,7 +31,7 @@ export const TRIPWIRES = {
   new_files_per_day: { metric: "new_files_today", threshold: "valve_new_files_per_day", label: "New files today", pauses: "intake" },
   total_bytes: { metric: "total_bytes", threshold: "valve_total_bytes", label: "Total stored bytes", pauses: "intake" },
   total_users: { metric: "total_users", threshold: "valve_total_users", label: "Total users", pauses: "intake" },
-  bandwidth_24h: { metric: "bytes_served_24h", threshold: "valve_bandwidth_bytes_24h", label: "Bytes served, last 24 hours", pauses: "traffic" },
+  bandwidth_24h: { metric: "bytes_served_24h", threshold: "valve_bandwidth_bytes_24h", label: "Traffic, Last 24 Hours", pauses: "traffic" },
   requests_1h: { metric: "requests_1h", threshold: "valve_requests_per_hour", label: "Requests, last hour", pauses: "traffic" }
 };
 

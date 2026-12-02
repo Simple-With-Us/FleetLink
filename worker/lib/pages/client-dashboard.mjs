@@ -50,11 +50,11 @@ export const DASHBOARD_JS = String.raw`
     state.teams = (await FL.api("GET", "/api/teams")).teams;
     var scope = document.getElementById("share-scope");
     var keep = scope.value;
-    scope.replaceChildren(h("option", { value: "mine", text: "My shares" }));
-    if (state.teams.length) scope.append(h("option", { value: "teams", text: "All my teams" }));
-    if (state.me && state.me.bots && state.me.bots.count) scope.append(h("option", { value: "bots", text: "My bots' shares" }));
+    scope.replaceChildren(h("option", { value: "mine", text: "My Shares" }));
+    if (state.teams.length) scope.append(h("option", { value: "teams", text: "All My Teams" }));
+    if (state.me && state.me.bots && state.me.bots.count) scope.append(h("option", { value: "bots", text: "My Bots' Shares" }));
     state.teams.forEach(function (t) { scope.append(h("option", { value: "team:" + t.id, text: "Team: " + t.name })); });
-    if (isAdmin) scope.append(h("option", { value: "all", text: "Everyone (admin)" }));
+    if (isAdmin) scope.append(h("option", { value: "all", text: "Everyone (Admin)" }));
     if (keep) scope.value = keep;
     document.querySelectorAll("select[data-teams]").forEach(function (s) { teamOptions(s, true); });
     document.querySelectorAll("select[data-teams-required]").forEach(function (s) { teamOptions(s, true, "No team"); });
@@ -161,7 +161,7 @@ export const DASHBOARD_JS = String.raw`
         h("div", null, h("label", null, never, " Never expires"))
       ));
     }
-    kids.push(h("p", { class: "small muted", text: "Renewals used: " + share.renewals + "." }));
+    kids.push(h("p", { class: "small muted", text: "Renewals Used: " + share.renewals + "." }));
     var save = h("button", { type: "submit", text: "Save Changes" });
     var form = h("form", { onsubmit: function (e) { saveEditor(e, share, row, extend, never, exact, save); } },
       kids,
@@ -634,8 +634,8 @@ export const DASHBOARD_JS = String.raw`
     summary.replaceChildren(
       metric("Views", data.totals.views),
       metric("Downloads", data.totals.downloads),
-      metric("Bytes served", FL.bytes(data.totals.bytes)),
-      metric("Shares with traffic", data.totals.shares)
+      metric("Traffic", FL.bytes(data.totals.bytes)),
+      metric("Shares w/ Traffic", data.totals.shares)
     );
     var top = document.getElementById("analytics-top");
     top.replaceChildren();
@@ -679,14 +679,14 @@ export const DASHBOARD_JS = String.raw`
       var kids = [
         h("div", { class: "grid" },
           metric("Requests", t.requests || 0),
-          metric("Page views", t.page_views || 0),
-          metric("Bytes served", FL.bytes(t.bytes || 0)),
-          metric("Threats blocked", t.threats || 0)),
+          metric("Page Views", t.page_views || 0),
+          metric("Traffic", FL.bytes(t.bytes || 0)),
+          metric("Threats Blocked", t.threats || 0)),
         h("p", { class: "small muted", text: cached + "% of requests came from cache.  Free-plan zones keep a short history, so older ranges can be unavailable." })
       ];
       if (data.rows && data.rows.length) {
         kids.push(h("div", { class: "table-wrap" }, h("table", null,
-          h("thead", null, h("tr", null, h("th", { text: "Day" }), h("th", { text: "Requests" }), h("th", { text: "Visitors" }), h("th", { text: "Bytes" }), h("th", { text: "Cache" }))),
+          h("thead", null, h("tr", null, h("th", { text: "Day" }), h("th", { text: "Requests" }), h("th", { text: "Visitors" }), h("th", { text: "Traffic" }), h("th", { text: "Cache" }))),
           h("tbody", null, data.rows.slice().reverse().map(function (r) {
             return h("tr", null,
               h("td", { class: "small mono day", text: r.date || "" }),
@@ -892,7 +892,7 @@ export const DASHBOARD_JS = String.raw`
         var f = FL.form(e.currentTarget);
         try { await FL.api("POST", "/api/teams/" + team.id + "/members", { email: f.email, role: f.role }); FL.toast("Added."); loadTeamsPanel(); } catch (err) { FL.fail(err); }
       } },
-        h("div", null, h("label", { text: "Add by email" }), h("input", { type: "email", name: "email", required: true, placeholder: "person@example.com" })),
+        h("div", null, h("label", { text: "Add By Email" }), h("input", { type: "email", name: "email", required: true, placeholder: "person@example.com" })),
         h("div", null, h("label", { text: "Role" }), h("select", { name: "role" }, h("option", { value: "member", text: "Member" }), mine === "owner" ? h("option", { value: "admin", text: "Admin" }) : null)),
         h("div", { class: "end" }, h("button", { type: "submit", text: "Add Person" })));
       card.append(add);
@@ -963,7 +963,7 @@ export const DASHBOARD_JS = String.raw`
     sb.replaceChildren();
     sessions.forEach(function (s) {
       sb.append(h("tr", null,
-        h("td", null, s.label || (s.client === "ios" ? "iPhone app" : "Browser"), s.current ? h("span", { class: "pill green", text: "This device" }) : null),
+        h("td", null, s.label || (s.client === "ios" ? "iPhone app" : "Browser"), s.current ? h("span", { class: "pill green", text: "This Device" }) : null),
         h("td", { class: "small", text: FL.relative(s.last_seen_at) }),
         h("td", { class: "small hide-sm", text: FL.when(s.created_at) }),
         h("td", null, s.current ? null : h("button", { type: "button", class: "small danger", text: "Sign Out", onclick: async function () {
@@ -1080,12 +1080,12 @@ export const DASHBOARD_JS = String.raw`
       } catch (err) { FL.fail(err); }
     } }));
     var limitNote = b.limit_mode === "manual"
-      ? h("div", { class: "small muted", text: "Manual maxes: " + botCapsText(b.limits || {}) })
+      ? h("div", { class: "small muted", text: "Manual Maxes: " + botCapsText(b.limits || {}) })
       : b.limit_mode === "account"
-        ? h("div", { class: "small muted", text: "Follows your account limits" })
+        ? h("div", { class: "small muted", text: "Follows Your Account Limits" })
         : b.limit_mode === "inherit"
-          ? h("div", { class: "small muted", text: "Follows your account default (" + defaultModeLabel((state.me && state.me.bot_defaults ? state.me.bot_defaults.mode : "legacy")) + ")" })
-          : h("div", { class: "small muted", text: "Widest limits (fleet default)" });
+          ? h("div", { class: "small muted", text: "Follows Your Account Default (" + defaultModeLabel((state.me && state.me.bot_defaults ? state.me.bot_defaults.mode : "legacy")) + ")" })
+          : h("div", { class: "small muted", text: "Widest Limits (Fleet Default)" });
     var row = h("tr", null,
       h("td", null, h("strong", { text: b.display_name }), h("div", { class: "small muted mono", text: b.seat }), limitNote),
       h("td", { class: "hide-sm" }, b.usage.shares + " · " + FL.bytes(b.usage.bytes)),
