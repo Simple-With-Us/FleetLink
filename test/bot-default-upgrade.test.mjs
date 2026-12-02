@@ -47,7 +47,7 @@ test('real staged upgrade: schema7 rows -> immutable 139 v8 -> 141 v9, fresh ins
  // (their existing shares keep their current visibility).
  assert.equal((await read(db,'upgrade-person')).bot_team_only,1);
  const fresh=await memoryD1(); await migrate(fresh); await migrate(fresh);
- assert.equal((await fresh.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,13);
+ assert.equal((await fresh.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,14);
 });
 
 test('request dispatch migrates v8 before the new bot INSERT writes its v9 flag', async()=>{
@@ -62,5 +62,5 @@ test('request dispatch migrates v8 before the new bot INSERT writes its v9 flag'
  const made=await callJson(env,'POST','/api/bots',{auth:pat,json:{seat:'ROLLOUT'}});
  assert.equal(made.status,201);
  assert.equal((await read(db,'usr_agent_rollout')).agent_inherits_defaults,1);
- assert.equal((await db.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,13);
+ assert.equal((await db.prepare('SELECT MAX(version) AS v FROM schema_migrations').first()).v,14);
 });

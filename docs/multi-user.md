@@ -51,6 +51,10 @@ Invites are single-use by default, expire, and can grant the `admin` role or a t
 
 A session token is 32 random bytes shown once.  The database keeps a peppered SHA-256 of it (`SESSION_SECRET`).  Sessions last 30 days and slide forward when used in the second half of that window.  A person can list sessions, revoke one, or revoke every other session.  Disabling an account or changing its role signs it out everywhere.
 
+### Bot Manager View
+
+A manager can let one bot read their account, read-only.  The Bots tab's Edit panel has "Let this bot read my account" (`PATCH /api/bots/:id {"manager_view": true}`, passkey session only, off by default, audited).  The bot then sends its own `fla_` token plus `X-Fleet-View-As: manager` on `GET`/`HEAD` requests to `/api/me`, `/api/shares`, `/api/shares/:slug` (and `/analytics`), `/api/analytics`, `/api/teams` and `/api/bots`.  Those requests act as the manager but never as an admin; anything else is `403`, including writes, tokens, sessions, passkeys and every admin route.  The first use each hour writes a `bot.view_as` audit event.  Turning the switch off, disabling the bot or its manager, or revoking the token ends it at once.  No credential is copied or shared.
+
 ### API Tokens
 
 `fla_` plus 32 random bytes, shown once, stored as a peppered hash.  Each token belongs to one person and may be bound to one team, so its uploads land in that team.  A token can be narrowed with a per-file size cap, a lifetime cap for shares it creates, an expiry date for the token itself, and a switch that forbids short links.  A token can never do more than its owner.  The number of tokens per person is capped by `token_quota` (setting default, overridable per person by an admin).

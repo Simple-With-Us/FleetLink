@@ -345,7 +345,9 @@ CREATE TABLE multipart_uploads (
   // 'legacy' and left out of the storage quota.  They are ordinary shares of
   // the fleet owner's account now.  Only the tag changes;  no owner, file or
   // row is touched.
-  { version: 13, name: "retire_legacy_tag", sql: "UPDATE shares SET source = 'web' WHERE source = 'legacy';" }
+  { version: 13, name: "retire_legacy_tag", sql: "UPDATE shares SET source = 'web' WHERE source = 'legacy';" },
+  // A manager may let one bot read their account (never write), off by default.
+  { version: 14, name: "bot_manager_view", sql: "ALTER TABLE users ADD COLUMN manager_view INTEGER NOT NULL DEFAULT 0 CHECK (manager_view IN (0, 1));" }
 ];
 
 /**

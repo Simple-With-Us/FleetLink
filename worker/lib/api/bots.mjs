@@ -42,7 +42,8 @@ const UpdateBotBody = z.object({
   display_name: z.string().max(64).optional(),
   status: z.enum(["active", "disabled"]).optional(),
   limit_mode: z.enum(["legacy", "account", "manual", "inherit"]).optional(),
-  limits: BotLimitsBody.nullable().optional()
+  limits: BotLimitsBody.nullable().optional(),
+  manager_view: z.boolean().optional()
 }).strict();
 const DeleteBotBody = z.object({ confirm: z.string().max(80) }).strict();
 const AgentTokenBody = z.object({
@@ -84,6 +85,7 @@ async function botView(env, row, stats = null) {
     usage: { shares: Number(usage?.shares ?? 0), bytes: Number(usage?.bytes ?? 0) },
     token_count: Number(tokens?.n ?? 0),
     token_last_used_at: iso(tokens?.last_used ?? null),
+    manager_view: row.manager_view === 1,
     limit_mode: row.agent_inherits_defaults === 1 ? "inherit" : ["account", "manual"].includes(row.agent_limit_mode) ? row.agent_limit_mode : "legacy",
     limits: row.agent_limit_mode === "manual" ? parseAgentLimits(row.agent_limits) : null
   };
@@ -177,6 +179,7 @@ export function botRoutes(router) {
     const changes = {};
     if (input.display_name !== undefined) changes.display_name = cleanDisplayName(input.display_name);
     if (input.status !== undefined && input.status !== bot.status) changes.status = input.status;
+    if (input.manager_view !== undefined && (input.manager_view ? 1 : 0) !== (bot.manager_view === 1 ? 1 : 0)) changes.manager_view = input.manager_view ? 1 : 0;
     if (input.limit_mode !== undefined || input.limits !== undefined) {
       const mode = input.limit_mode ?? (bot.agent_inherits_defaults === 1 ? "inherit" : (["legacy", "account", "manual"].includes(bot.agent_limit_mode) ? bot.agent_limit_mode : "legacy"));
       changes.agent_inherits_defaults = mode === "inherit" ? 1 : 0;
