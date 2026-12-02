@@ -120,10 +120,10 @@ main:has(.status-card) { display: flex; align-items: center; justify-content: ce
 
 /* Dashboard shares: filters, chips, and the count share one wrapping row. */
 .share-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem 1.25rem; margin-bottom: 0.4rem; }
-#share-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.75rem; }
-#share-search .scope { flex: 0 1 150px; }
-#share-search .grow { flex: 1 1 200px; max-width: 340px; }
-#share-search .end { align-self: flex-end; }
+#share-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.75rem; flex: 1 1 100%; }
+#share-search .scope { flex: 0 1 170px; }
+#share-search .grow { flex: 1 1 240px; }
+#share-search .end { align-self: flex-end; margin-left: auto; }
 .share-controls .chip-row { margin: 0; }
 .share-controls .share-summary { margin: 0 0 0.45rem auto; align-self: center; }
 label { display: block; font-weight: 600; font-size: 0.92rem; margin: 0.7rem 0 0.3rem; }
@@ -187,8 +187,8 @@ td .rowmenu { position: relative; }
 .pill.red { background: var(--bad-soft); color: var(--bad); }
 .pill.amber { background: #fff4dc; color: var(--gold-dark); }
 .pill.blue { background: #e0f2fe; color: #0284c7; }
-.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; flex-wrap: wrap; }
-.tabs button { background: none; border: none; color: var(--muted); border-bottom: 3px solid transparent; border-radius: 0; padding: 0.65rem 0.95rem; }
+.tabs { display: flex; gap: 0.1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; flex-wrap: wrap; }
+.tabs button { background: none; border: none; color: var(--muted); border-bottom: 3px solid transparent; border-radius: 0; padding: 0.55rem 0.8rem; }
 .tabs button:hover { background: none; color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--brand); border-bottom-color: var(--brand); }
 .meter { height: 10px; background: #e3e9f2; border-radius: 999px; overflow: hidden; margin: 0.4rem 0; }
@@ -325,19 +325,25 @@ td .rowmenu { position: relative; }
 .auth-grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 880px; margin: 0 auto; }
 
 /* Dashboard and admin header */
-.dash-head { display: flex; justify-content: flex-start; align-items: flex-end; gap: 0.75rem 1.5rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+.dash-head { display: flex; justify-content: flex-start; align-items: flex-end; gap: 0.6rem 1rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
 .dash-head h1 { margin: 0; }
-.dash-head .usage { min-width: 0; flex: 0 1 auto; max-width: 300px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.85rem; box-shadow: var(--shadow); }
-.dash-head .usage p { margin: 0; }
 
 /* Wider desktop dashboard: traffic metrics and controls sit in the head row. */
 .dash-page .wrap { max-width: 1440px; }
 .dash-page .top .bar { max-width: 1440px; }
-.dash-head .head-metrics { display: flex; gap: .5rem; flex-wrap: wrap; flex: 0 1 auto; }
-.dash-head .head-metrics .card { padding: .4rem .75rem; min-width: 0; flex: 0 0 auto; margin-bottom: 0; display: flex; align-items: baseline; gap: 0.4rem; }
+.dash-head .head-metrics { display: flex; gap: .4rem; flex-wrap: wrap; flex: 0 1 auto; }
+.dash-head .head-metrics .card { padding: .3rem .6rem; min-width: 0; flex: 0 0 auto; margin-bottom: 0; display: flex; align-items: baseline; gap: 0.35rem; }
 .dash-head .head-metrics .card p { margin: 0; }
 .dash-head .head-metrics .metric { font-size: 1.05rem; }
-.dash-head .head-controls { flex: 0 0 auto; margin-left: auto; align-items: flex-end; flex-wrap: wrap; }
+.tabs-bar { display: flex; align-items: center; gap: 0 1.25rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
+.tabs-bar .tabs { border-bottom: none; margin-bottom: 0; flex: 0 1 auto; }
+.tabs-bar .head-controls { flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 0 0.75rem; }
+.tabs-bar .head-controls > div { display: flex; align-items: center; gap: 0.4rem; }
+.tabs-bar .head-controls label { margin: 0; font-size: 0.8rem; }
+.tabs-bar .head-controls select { width: auto; min-height: 40px; padding: 0.45rem 1.8rem 0.45rem 0.6rem; }
+.tabs-bar .head-controls button { min-height: 40px; padding-top: 0.45rem; padding-bottom: 0.45rem; }
+.dash-head .usage { flex: 0 1 auto; min-width: 0; max-width: 320px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.35rem 0.75rem; box-shadow: var(--shadow); font-size: 0.84rem; }
+.dash-head .usage p { margin: 0; }
 
 /* Shares table: selection column, bulk bar, numeric traffic columns. */
 .select-col { width: 3rem; text-align: center; }
@@ -360,9 +366,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .top nav .nav-pages { order: 3; flex-basis: 100%; margin-top: 0.15rem; }
   .top nav a, .top nav .link { padding: 0.4rem 0.55rem; }
   .top .bar { row-gap: 0.1rem; padding-bottom: 0.3rem; }
+  .dash-head .head-metrics,
   .dash-head .usage,
-  .dash-head .head-controls,
-  .dash-head .head-metrics { flex: 1 1 100%; max-width: 100%; min-width: 0; }
+  .tabs-bar .tabs,
+  .tabs-bar .head-controls { flex: 1 1 100%; max-width: 100%; min-width: 0; }
   .tabs { flex-wrap: nowrap; gap: 0.35rem; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-left: -1rem; margin-right: -1rem; padding: 0 1rem; }
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { flex: 0 0 auto; min-width: max-content; padding: 0.6rem 0.85rem; font-size: 0.84rem; white-space: nowrap; }

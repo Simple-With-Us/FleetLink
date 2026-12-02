@@ -87,20 +87,22 @@ function dashboard(ctx, principal) {
       <div class="dash-head">
         <div><p class="eyebrow">Your dashboard</p><h1 id="hello">Dashboard</h1></div>
         <div id="analytics-summary" class="grid head-metrics"><div class="card"><p class="small muted">Loading…</p></div></div>
+        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
+      </div>
+      <div class="tabs-bar">
+        <div class="tabs" role="tablist" aria-label="Dashboard sections">
+          <button type="button" role="tab" data-tab="shares">Shares</button>
+          <button type="button" role="tab" data-tab="new">New Share</button>
+          <button type="button" role="tab" data-tab="tokens">API Tokens</button>
+          <button type="button" role="tab" data-tab="teams">Teams</button>
+          <button type="button" role="tab" data-tab="bots">Bots</button>
+          <button type="button" role="tab" data-tab="account">Account</button>
+        </div>
         <div class="actions head-controls">
           <div><label for="analytics-scope">Show</label><select id="analytics-scope"><option value="mine">My shares</option><option value="teams">My teams</option>${principal.isAdmin ? '<option value="all">Everyone (admin)</option>' : ""}</select></div>
           <div><label for="analytics-days">Last</label><select id="analytics-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></div>
           <button type="button" id="analytics-refresh" class="secondary" title="Refresh traffic">↻ Refresh</button>
         </div>
-        <div id="usage" class="usage"><p class="small muted">Loading…</p></div>
-      </div>
-      <div class="tabs" role="tablist" aria-label="Dashboard sections">
-        <button type="button" role="tab" data-tab="shares">Shares</button>
-        <button type="button" role="tab" data-tab="new">New Share</button>
-        <button type="button" role="tab" data-tab="tokens">API Tokens</button>
-        <button type="button" role="tab" data-tab="teams">Teams</button>
-        <button type="button" role="tab" data-tab="bots">Bots</button>
-        <button type="button" role="tab" data-tab="account">Account</button>
       </div>
 
       <section id="panel-shares" role="tabpanel">
