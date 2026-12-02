@@ -113,7 +113,7 @@ async function adopt(env, rawSlug, objects, prefix) {
     env.DB.prepare(
       `INSERT INTO shares (id, slug, owner_id, team_id, kind, target_url, title, description, password_hash, source,
          file_count, total_bytes, renewals, created_at, updated_at, expires_at)
-       VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'legacy', ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'web', ?, ?, ?, ?, ?, ?)`
     ).bind(
       shareId, slug, (await fleetOwner(env))?.id ?? OPERATOR_USER_ID, target ? "link" : "files", target, meta.og_title || null, meta.og_description || null,
       meta.password_hash || null, files.length, files.reduce((n, f) => n + f.size, 0),
