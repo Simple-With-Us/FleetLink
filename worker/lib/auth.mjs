@@ -1,4 +1,5 @@
-import { first } from "./db.mjs";
+import { audit } from "./audit.mjs";
+import { first, now } from "./db.mjs";
 import { cookie, forbidden, unauthorized } from "./http.mjs";
 import { lookupSession, SESSION_COOKIE, SESSION_TOKEN } from "./sessions.mjs";
 import { API_TOKEN, lookupToken, STANDARD_LIMITS_USER, tokenLimitsUser } from "./tokens.mjs";
@@ -74,9 +75,40 @@ function principalFor(kind, user, extra = {}) {
   return { kind, user, isAdmin: user.role === "admin" && user.kind !== "agent", viaCookie: false, ...extra };
 }
 
-async function fromToken(env, secret) {
+/**
+ * Read-only view of a manager's account for one bot.  Only when the manager
+ * switched it on for that bot (users.manager_view), only GET/HEAD, only these
+ * read routes.  The principal is the manager as a non-admin token caller, so
+ * nothing manages the account, and tokens, sessions, passkeys and every admin
+ * route stay out of reach.
+ */
+const VIEW_AS_ROUTES = [/^\/api\/me$/, /^\/api\/shares$/, /^\/api\/shares\/[^/]+$/, /^\/api\/shares\/[^/]+\/analytics$/, /^\/api\/analytics$/, /^\/api\/teams$/];
+
+async function viewAsManager(env, found, request, background) {
+  const bot = found.user;
+  const method = request.method.toUpperCase();
+  if (bot.status !== "active") throw forbidden("This account is disabled.  Ask a FleetLink admin to enable it.");
+  if (bot.kind !== "agent" || bot.manager_view !== 1 || !bot.manager_id) throw forbidden("This bot has not been given a read-only view of its manager's account.  The manager turns it on in the dashboard's Bots tab.");
+  if (method !== "GET" && method !== "HEAD") throw forbidden("A manager view is read-only.");
+  const path = new URL(request.url).pathname;
+  if (!VIEW_AS_ROUTES.some((re) => re.test(path))) throw forbidden("A manager view cannot read that route.");
+  const manager = await first(env.DB, "SELECT * FROM users WHERE id = ? AND status = 'active' AND kind = 'person'", bot.manager_id);
+  if (!manager) throw forbidden("The bot's manager is not active.");
+  const seen = await first(env.DB, "SELECT 1 AS n FROM audit_events WHERE actor_id = ? AND action = 'bot.view_as' AND created_at > ?", bot.id, now() - 3600).catch(() => null);
+  if (!seen) {
+    const write = audit(env, bot.id, "bot.view_as", manager.id, { path });
+    if (background) background(write); else await write;
+  }
+  return { kind: "token", user: manager, isAdmin: false, viaCookie: false, token: found.token, viewAs: { botId: bot.id }, readOnly: true };
+}
+
+async function fromToken(env, secret, request = null, background = null) {
   const found = await lookupToken(env, secret);
   if (!found) throw unauthorized("That API token is not valid, has expired, or was revoked.");
+  if (request && (request.headers.get("x-fleet-view-as") || "").trim()) {
+    if (request.headers.get("x-fleet-view-as").trim().toLowerCase() !== "manager") throw forbidden("X-Fleet-View-As only accepts manager.");
+    return viewAsManager(env, found, request, background);
+  }
   const botLimits = await agentLimitsResolution(env, found.user);
   const limitsUser = botLimits.limitsUser ?? (await tokenLimitsUser(env, found.user, found.token));
   return principalFor("token", found.user, { token: found.token, ...(limitsUser ? { limitsUser } : {}), ...(botLimits.limitsOverride ? { limitsOverride: botLimits.limitsOverride } : {}) });
@@ -102,12 +134,12 @@ export async function resolvePrincipal(request, env, background) {
   }
   const presented = bearer(request);
   if (presented) {
-    if (API_TOKEN.test(presented)) return fromToken(env, presented);
+    if (API_TOKEN.test(presented)) return fromToken(env, presented, request, background);
     if (SESSION_TOKEN.test(presented)) return fromSession(env, presented, false);
     throw unauthorized("That credential is not valid.");
   }
   const tokenHeader = (request.headers.get("x-fleet-token") || "").trim();
-  if (tokenHeader) return fromToken(env, tokenHeader);
+  if (tokenHeader) return fromToken(env, tokenHeader, request, background);
   const sessionCookie = cookie(request, SESSION_COOKIE);
   if (sessionCookie && SESSION_TOKEN.test(sessionCookie)) return fromSession(env, sessionCookie, true);
   return null;

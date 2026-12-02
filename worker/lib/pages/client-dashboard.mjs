@@ -1254,6 +1254,7 @@ export const DASHBOARD_JS = String.raw`
     legacy.addEventListener("change", syncCaps);
     account.addEventListener("change", syncCaps);
     manual.addEventListener("change", syncCaps);
+    var viewBox = h("input", { type: "checkbox", name: "manager_view", checked: b.manager_view === true });
     var save = h("button", { type: "submit", text: "Save Changes" });
     var form = h("form", { onsubmit: function (e) { saveBotEditor(e, b, editorRow, save); } },
       h("div", { class: "row" }, field("Display name", h("input", { type: "text", name: "display_name", value: b.display_name, maxlength: "64" }))),
@@ -1263,6 +1264,7 @@ export const DASHBOARD_JS = String.raw`
         h("div", null, h("label", null, account, " Follow my account limits"), h("div", { class: "small muted", text: "The bot always works with your current allowances, adjusting automatically when they change.  Never wider than your own." })),
         h("div", null, h("label", null, manual, " Manual maxes"), h("div", { class: "small muted", text: "Caps on your account allowances for this bot.  A cap only tightens;  it can never raise them." }))),
       capsBox,
+      h("div", { class: "row" }, h("div", null, h("label", null, viewBox, " Let this bot read my account"), h("div", { class: "small muted", text: "Read-only:  it can list your shares, teams and traffic, never change anything, and cannot reach tokens, passkeys or admin pages." }))),
       h("div", { class: "actions mt" },
         save,
         h("button", { type: "button", class: "secondary", text: "Cancel", onclick: function () { editorRow.remove(); } })));
@@ -1293,6 +1295,8 @@ export const DASHBOARD_JS = String.raw`
       }
       body.limits = limits;
     }
+    var wantView = !!form.querySelector('input[name="manager_view"]').checked;
+    if (wantView !== (b.manager_view === true)) body.manager_view = wantView;
     if (!Object.keys(body).length) { FL.toast("Nothing changed."); return; }
     FL.busy(button, true);
     try {
