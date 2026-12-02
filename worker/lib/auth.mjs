@@ -82,11 +82,12 @@ function principalFor(kind, user, extra = {}) {
  * nothing manages the account, and tokens, sessions, passkeys and every admin
  * route stay out of reach.
  */
-const VIEW_AS_ROUTES = [/^\/api\/me$/, /^\/api\/shares$/, /^\/api\/shares\/[^/]+$/, /^\/api\/shares\/[^/]+\/analytics$/, /^\/api\/analytics$/, /^\/api\/teams$/, /^\/api\/bots$/];
+const VIEW_AS_ROUTES = [/^\/api\/me$/, /^\/api\/shares$/, /^\/api\/shares\/[^/]+$/, /^\/api\/shares\/[^/]+\/analytics$/, /^\/api\/analytics$/, /^\/api\/teams$/];
 
 async function viewAsManager(env, found, request, background) {
   const bot = found.user;
   const method = request.method.toUpperCase();
+  if (bot.status !== "active") throw forbidden("This account is disabled.  Ask a FleetLink admin to enable it.");
   if (bot.kind !== "agent" || bot.manager_view !== 1 || !bot.manager_id) throw forbidden("This bot has not been given a read-only view of its manager's account.  The manager turns it on in the dashboard's Bots tab.");
   if (method !== "GET" && method !== "HEAD") throw forbidden("A manager view is read-only.");
   const path = new URL(request.url).pathname;

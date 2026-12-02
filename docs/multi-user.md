@@ -53,7 +53,7 @@ A session token is 32 random bytes shown once.  The database keeps a peppered SH
 
 ### Bot Manager View
 
-A manager can let one bot read their account, read-only.  The Bots tab's Edit panel has "Let this bot read my account" (`PATCH /api/bots/:id {"manager_view": true}`, passkey session only, off by default, audited).  The bot then sends its own `fla_` token plus `X-Fleet-View-As: manager` on `GET`/`HEAD` requests to `/api/me`, `/api/shares`, `/api/shares/:slug` (and `/analytics`), `/api/analytics`, `/api/teams` and `/api/bots`.  Those requests act as the manager but never as an admin; anything else is `403`, including writes, tokens, sessions, passkeys and every admin route.  The first use each hour writes a `bot.view_as` audit event.  Turning the switch off, disabling the bot or its manager, or revoking the token ends it at once.  No credential is copied or shared.
+A manager can let one bot read their account, read-only.  The Bots tab's Edit panel has "Let this bot read my account" (`PATCH /api/bots/:id {"manager_view": true}`, passkey session only, off by default, audited).  The bot then sends its own `fla_` token plus `X-Fleet-View-As: manager` on `GET`/`HEAD` requests to `/api/me`, `/api/shares`, `/api/shares/:slug` (and `/analytics`), `/api/analytics` and `/api/teams`.  Those requests act as the manager but never as an admin; anything else is `403`, including writes, tokens, sessions, passkeys and every admin route.  The first use each hour writes a `bot.view_as` audit event.  Turning the switch off, disabling the bot or its manager, or revoking the token ends it at once.  No credential is copied or shared.
 
 ### API Tokens
 

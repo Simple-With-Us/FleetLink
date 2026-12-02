@@ -32,11 +32,18 @@ test("a bot reads its manager's account only after the manager allows it, and on
     const res = await callJson(env, method, path, { ...echo, json: method === "POST" ? {} : undefined });
     assert.equal(res.status, 403, `${method} ${path}`);
   }
+  assert.equal((await callJson(env, "GET", "/api/bots", echo)).status, 403);
+  assert.equal((await callJson(env, "GET", "/api/teams", echo)).status, 200);
+  assert.equal((await callJson(env, "GET", `/api/shares/nope`, echo)).status, 404);
   const bad = { auth: echo.auth, headers: { "x-fleet-view-as": "admin" } };
   assert.equal((await callJson(env, "GET", "/api/shares", bad)).status, 403);
   const audit = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'bot.view_as'").first();
   assert.equal(audit.n, 1);
   await callJson(env, "PATCH", `/api/bots/${id}`, { auth: jay, json: { manager_view: false } });
+  assert.equal((await callJson(env, "GET", "/api/shares", echo)).status, 403);
+  await callJson(env, "PATCH", `/api/bots/${id}`, { auth: jay, json: { manager_view: true } });
+  assert.equal((await callJson(env, "GET", "/api/shares", echo)).status, 200);
+  await callJson(env, "PATCH", `/api/bots/${id}`, { auth: jay, json: { status: "disabled" } });
   assert.equal((await callJson(env, "GET", "/api/shares", echo)).status, 403);
 });
 
