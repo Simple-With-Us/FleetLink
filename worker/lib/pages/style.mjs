@@ -159,7 +159,7 @@ button[disabled] { opacity: 0.55; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
 th, td { text-align: left; padding: 0.65rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 700; }
-th.sortable { cursor: pointer; user-select: none; transition: color 0.15s; }
+th.sortable { cursor: pointer; user-select: none; transition: color 0.15s; white-space: nowrap; }
 th.sortable:hover { color: var(--brand); }
 th.sortable::after { content: " ↕"; opacity: 0.35; font-size: 0.85em; }
 th.sortable.sort-asc::after { content: " ▲"; opacity: 1; color: var(--brand); }
