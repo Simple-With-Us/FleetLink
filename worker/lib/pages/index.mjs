@@ -104,9 +104,10 @@ function dashboard(ctx, principal) {
       </div>
 
       <section id="panel-shares" role="tabpanel">
-        <form id="share-search" class="row">
-          <div><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My shares</option></select></div>
-          <div><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
+        <div class="share-controls">
+        <form id="share-search">
+          <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My shares</option></select></div>
+          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
           <div class="end"><button type="submit" class="secondary">Search</button> <button type="button" id="share-refresh" class="secondary" title="Refresh shares">↻ Refresh</button></div>
         </form>
         <div class="chip-row" id="share-chips">
@@ -119,6 +120,7 @@ function dashboard(ctx, principal) {
           <button type="button" class="chip" data-filter="password">Password</button>
         </div>
         <div id="share-summary" class="share-summary"></div>
+        </div>
         <div id="share-bulk" class="actions bulk-bar" hidden></div>
         ${table("share-rows", [['<label class="select-hit"><input type="checkbox" id="share-select-all" aria-label="Select all shares"></label>', "select-col"], ["Name", "sortable", "name"], ["Contents", "sortable", "contents"], ["Owner", "hide-sm sortable", "owner"], ["Views", "sortable", "views"], ["Downloads", "sortable", "downloads"], ["Expires", "sortable", "expires"], ["", ""]])}
         <p id="share-empty" class="empty" hidden>Nothing here yet.&#160; Use New Share to make a link.</p>
