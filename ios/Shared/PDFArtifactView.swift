@@ -2,29 +2,26 @@ import PDFKit
 import SwiftUI
 
 public struct PDFArtifactView: View {
-    let data: Data
+    private let data: Data
 
-    /// Cheap identity for the selected file: the byte count and a short
-    /// prefix.  The view validates and swaps documents only when this changes.
-    private struct ItemKey: Hashable {
-        let count: Int
-        let prefix: Data
+    private enum DisplayState {
+        case loading
+        case unavailable
+        case ready(PDFDocument)
     }
 
-    private let itemKey: ItemKey
-    @State private var isValidPDF: Bool?
+    @State private var displayState = DisplayState.loading
 
     public init(data: Data) {
         self.data = data
-        self.itemKey = ItemKey(count: data.count, prefix: data.prefix(64))
     }
 
     public var body: some View {
         Group {
-            switch isValidPDF {
-            case .some(true):
-                PDFViewRepresentable(data: data)
-            case .some(false):
+            switch displayState {
+            case .ready(let document):
+                PDFViewRepresentable(document: document)
+            case .unavailable:
                 VStack(spacing: 12) {
                     Image(systemName: "doc.badge.ellipsis")
                         .font(.largeTitle)
@@ -38,30 +35,25 @@ public struct PDFArtifactView: View {
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(UIColor.systemBackground))
-            case nil:
+            case .loading:
                 ProgressView()
                     .accessibilityLabel("Loading PDF")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: itemKey) {
-            isValidPDF = nil
-            let pdfData = data
-            let valid = await Task.detached(priority: .userInitiated) {
-                PDFDocument(data: pdfData) != nil
-            }.value
+        .task(id: data) { @MainActor in
             guard !Task.isCancelled else { return }
-            isValidPDF = valid
+            if let document = PDFDocument(data: data) {
+                displayState = .ready(document)
+            } else {
+                displayState = .unavailable
+            }
         }
     }
 }
 
 private struct PDFViewRepresentable: UIViewRepresentable {
-    let data: Data
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
+    let document: PDFDocument
 
     func makeUIView(context: Context) -> PDFView {
         let view = PDFView()
@@ -69,24 +61,13 @@ private struct PDFViewRepresentable: UIViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
         view.backgroundColor = .systemBackground
-        context.coordinator.show(data, in: view)
+        view.document = document
         return view
     }
 
     func updateUIView(_ uiView: PDFView, context: Context) {
-        context.coordinator.show(data, in: uiView)
-    }
-
-    /// Remembers which bytes the PDF view already shows.  Comparing against
-    /// `document?.dataRepresentation()` re-serialized the whole file on every
-    /// update and could differ from the source bytes.
-    final class Coordinator {
-        private var shownData: Data?
-
-        func show(_ data: Data, in view: PDFView) {
-            guard shownData != data else { return }
-            shownData = data
-            view.document = PDFDocument(data: data)
+        if uiView.document !== document {
+            uiView.document = document
         }
     }
 }

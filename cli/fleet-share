@@ -24,6 +24,7 @@ import mimetypes
 import math
 import os
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -649,7 +650,7 @@ class Api:
             raise CliError("{} (HTTP {})".format(message, err.code))
         except urllib.error.URLError as err:
             raise CliError("Could not reach {}: {}".format(self.base, err.reason))
-        except TimeoutError:
+        except (TimeoutError, socket.timeout):
             raise CliError("FleetLink request timed out.")
 
     def get(self, path):
