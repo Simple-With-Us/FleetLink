@@ -6,7 +6,7 @@ const model = readFileSync(new URL('../ios/Shared/PortalModel.swift', import.met
 const view = readFileSync(new URL('../ios/App/CreateSlugView.swift', import.meta.url), 'utf8');
 
 test('New link screen lets the user pick Personal or a team and its access', () => {
-  assert.match(view, /Picker\("Who owns it", selection: \$destination\)/);
+  assert.match(view, /Picker\("[^"]+", selection: \$destination\) \{\s*Text\("Default"\)\.tag\("default"\)\s*Text\("Personal"\)\.tag\("personal"\)\s*Text\("Team"\)\.tag\("team"\)/);
   assert.match(view, /Picker\("Team Permissions", selection: \$teamAccess\)/);
   assert.match(view, /fetchTeams\(host: serverHost/);
 });

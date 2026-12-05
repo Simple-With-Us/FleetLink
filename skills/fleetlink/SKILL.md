@@ -109,7 +109,7 @@ curl -sS -X DELETE "https://fleetlink.online/sprint-notes" \
 
 - Names use lowercase letters, digits, `.`, `-`, and `_`, up to 64 characters, at least 4 for non-admins.  Routes such as `api`, `mcp`, `admin`, `dashboard`, `login`, and `assets` are reserved.  A name held by someone else is `409`.  An expired share frees its name.
 - People: 100 MB per file, 500 MB and 500 files per share.  Files last up to 7 days (3 by default); short links up to 180 days (30 by default).  Three renewals.  A storage quota across live shares (2 GB by default).
-- Admins: 300 MB per file, 1 GB and 2,000 files per share, any lifetime, `forever` allowed up to 500 MB.
+- Admins: 1 GB per file, 1 GB and 2,000 files per share, any lifetime, `forever` allowed up to 500 MB.
 - A token's caps only tighten these.  An explicit request past a cap is `403`; an omitted lifetime is clamped.
 - Expired links answer `410` and are deleted by the sweep within 15 minutes.
 

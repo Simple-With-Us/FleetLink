@@ -135,6 +135,7 @@ test("people sign up, share, manage tokens and teams, and admins manage people, 
     // Make a short link.
     await page.fill("#link-url", "https://example.com/docs");
     await page.fill("#link-slug", "ada-link");
+    await page.selectOption("#link-days", "7");
     await page.click("#new-link button[type=submit]");
     await page.waitForSelector("#new-link-result a.mono");
     await page.screenshot({ path: join(shots, "02-new-share.png"), fullPage: true });
@@ -143,9 +144,64 @@ test("people sign up, share, manage tokens and teams, and admins manage people, 
     await page.click("[data-tab=shares]");
     await page.waitForSelector("#share-rows tr >> text=ada-link");
     assert.equal(await page.locator("#share-rows tr").count(), 2);
-    assert.deepEqual(await page.locator("table:has(> #share-rows) th").allTextContents().then((t) => t.map((x) => x.trim())), ["", "Name", "Contents", "Owner", "Views", "Downloads", "Expires", ""]);
+    assert.deepEqual(await page.locator("table:has(> #share-rows) th .sort-button").allTextContents().then(
+      (labels) => labels.map((label) => label.replace(/[↕▲▼]/g, "").trim())
+    ), ["Name", "Contents", "Owner", "Views", "Downloads", "Expires"]);
     assert.match(await page.locator("#share-rows tr", { hasText: "ada-link" }).locator("td").nth(6).textContent(), /^\d+d$/);
     await page.screenshot({ path: join(shots, "03-shares.png"), fullPage: true });
+
+    // Search by title across the current scope, then reset with an empty search.
+    await page.fill("#share-q", "Sprint notes");
+    await page.press("#share-q", "Enter");
+    await page.waitForSelector("#share-summary:has-text('Showing 1 share (')");
+    assert.deepEqual(await page.locator("#share-rows .slug-a").allTextContents(), ["ada-notes"]);
+    assert.match(await page.locator("#share-rows time").filter({ hasText: "Posted" }).getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}T/);
+    await page.fill("#share-q", "example.com/docs");
+    await page.locator("#share-scope").dispatchEvent("change");
+    await page.waitForSelector("#share-summary:has-text('Showing 1 share (')");
+    await page.locator("#share-rows .slug-a").filter({ hasText: "ada-link" }).waitFor();
+    await page.fill("#share-q", "missing fixture");
+    await page.press("#share-q", "Enter");
+    await page.waitForSelector("#share-empty:has-text('No shares match your search')");
+    await page.fill("#share-q", "");
+    await page.press("#share-q", "Enter");
+    await page.waitForSelector("#share-summary:has-text('Showing 2 shares')");
+
+    // A keyboard user can reverse the ISO expiry order.
+    const expirySort = page.getByRole("button", { name: "Expires", exact: true });
+    await expirySort.focus();
+    await expirySort.press("Enter");
+    assert.equal(await page.locator("th[data-sort=expires]").getAttribute("aria-sort"), "ascending");
+    const ascending = await page.locator("#share-rows .slug-a").allTextContents();
+    await expirySort.press("Space");
+    assert.equal(await page.locator("th[data-sort=expires]").getAttribute("aria-sort"), "descending");
+    assert.deepEqual(await page.locator("#share-rows .slug-a").allTextContents(), ascending.reverse());
+    await expirySort.locator(".sort-indicator").click();
+    assert.equal(await page.locator("th[data-sort=expires]").getAttribute("aria-sort"), "ascending");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    const mobileShare = page.locator("#share-rows tr", { hasText: "ada-link" });
+    assert.equal(await mobileShare.locator(".mobile-expiry").isVisible(), true);
+    assert.match(await mobileShare.locator(".mobile-expiry").textContent(), /^Expires in \d+d$/);
+    assert.equal(await mobileShare.locator(".mobile-expiry").getAttribute("aria-hidden"), "true");
+    assert.equal(await expirySort.isVisible(), true);
+    const actionMenu = page.locator("summary[aria-label='Actions for ada-link']");
+    await actionMenu.focus();
+    await actionMenu.press("Enter");
+    const copyAction = mobileShare.getByRole("button", { name: "Copy", exact: true });
+    await copyAction.waitFor();
+    await copyAction.focus();
+    await page.evaluate(() => new Promise((resolve) => {
+      window.addEventListener("scroll", resolve, { once: true });
+      window.scrollBy(0, window.scrollY > 0 ? -1 : 1);
+    }));
+    await copyAction.press("Escape");
+    assert.equal(await actionMenu.evaluate((menu) => menu === document.activeElement && !menu.parentElement.open), true);
+    await actionMenu.blur();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: join(shots, "03-shares-phone.png"), fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     // Bulk selection: the bar counts the picked rows and drives one shared action.
     await page.locator("#share-select-all").check();

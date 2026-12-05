@@ -2,15 +2,17 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
-# Same event-scoped shape as Clutch ci.yml (C-123 / #262).  A pull_request run
-# keys on head_ref so a newer push to that branch cancels the older one.  Every
-# other event shares main, and cancel-in-progress stays off there, so a pull
-# request cannot cancel a run already on main.
+# Pull requests cancel superseded runs for their own branch. Main runs finish
+# independently so deployment can observe their results.
 concurrency:
   group: ci-fleetlink-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   ios-build:
@@ -37,6 +39,49 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=- \
             build
+      - name: Run FleetLinkTests unit tests
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          # Pair the newest available iOS runtime with a device type it actually
+          # supports: prefer iPhone 16, else any iPhone the newest runtime
+          # supports.  Same selection as scripts/ios-sheet-proof.sh: choosing a
+          # runtime and a device type independently breaks simctl create when
+          # the newest runtime drops an older device family.
+          pair=$(xcrun simctl list -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)
+          rts=[r for r in d["runtimes"] if r.get("isAvailable") and r.get("name","").startswith("iOS")]
+          def ver(r):
+              try: return tuple(int(p) for p in r.get("version","0").split("."))
+              except ValueError: return (0,)
+          rts.sort(key=ver, reverse=True)
+          for prefer_exact in (True, False):
+              for r in rts:
+                  for t in r.get("supportedDeviceTypes", []):
+                      n = t.get("name","")
+                      if (prefer_exact and n == "iPhone 16") or (not prefer_exact and n.startswith("iPhone")):
+                          print(r["identifier"])
+                          print(t["identifier"])
+                          sys.exit(0)
+          ')
+          runtime=$(printf '%s\n' "$pair" | sed -n '1p')
+          device=$(printf '%s\n' "$pair" | sed -n '2p')
+          [[ -n "$runtime" && -n "$device" ]] || { echo "No available iOS runtime pairs with an iPhone device type. Available inventory:"; xcrun simctl list; exit 1; }
+          udid=$(xcrun simctl create FleetLink-CI-Unit "$device" "$runtime")
+          trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          # Ad-hoc signing (CODE_SIGN_IDENTITY=-), as in ios-sheet-proof.sh, so
+          # the test host embeds its entitlements in the disposable simulator.
+          xcodebuild \
+            -project FleetLink.xcodeproj \
+            -scheme FleetLink \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -configuration Debug \
+            CODE_SIGN_IDENTITY=- \
+            -only-testing:FleetLinkTests \
+            test
   # The TestFlight ship itself only runs on main (ios-testflight.yml), so its
   # decision logic is checked here on every PR instead of first running there.
   ios-ship-logic:
@@ -89,7 +134,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Note the Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright browsers
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright-version.outputs.version }}
+      - name: Install Playwright system dependencies
+        run: npx playwright install-deps chromium
+      - name: Install Playwright browsers (cache miss only)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      - name: Save Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ steps.playwright-version.outputs.version }}
       - run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: always()

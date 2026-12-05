@@ -89,4 +89,33 @@ final class PortalManagerTests: XCTestCase {
         XCTAssertEqual(count, 100); XCTAssertTrue(model.shares.isEmpty)
         XCTAssertTrue(model.errorMessage?.contains("web dashboard") == true)
     }
+    func testTeamsClearOnEmptyTokenAndAuthFailureAndPublishError() async {
+        let model = manager()
+        let teamsData = Data(#"{"teams":[{"id":"team-1","name":"Fleet"}]}"#.utf8)
+        StubProtocol.reply = { _ in (200, teamsData, 0) }
+        await model.fetchTeams(token: "one")
+        XCTAssertEqual(model.teams.map(\.id), ["team-1"]); XCTAssertNil(model.teamsError)
+
+        await model.fetchTeams(token: "")
+        XCTAssertTrue(model.teams.isEmpty); XCTAssertNil(model.teamsError)
+
+        StubProtocol.reply = { _ in (200, teamsData, 0) }
+        await model.fetchTeams(token: "one")
+        StubProtocol.reply = { _ in (401, Data(), 0) }
+        await model.fetchTeams(token: "one")
+        XCTAssertTrue(model.teams.isEmpty); XCTAssertNotNil(model.teamsError)
+
+        StubProtocol.reply = { _ in (403, Data(), 0) }
+        await model.fetchTeams(token: "one")
+        XCTAssertTrue(model.teams.isEmpty); XCTAssertNotNil(model.teamsError)
+    }
+    func testTeamsTransientFailurePublishesRetryError() async {
+        let model = manager()
+        let teamsData = Data(#"{"teams":[{"id":"team-1","name":"Fleet"}]}"#.utf8)
+        StubProtocol.reply = { _ in (200, teamsData, 0) }
+        await model.fetchTeams(token: "one")
+        StubProtocol.reply = { _ in (503, Data(), 0) }
+        await model.fetchTeams(token: "one")
+        XCTAssertEqual(model.teams.map(\.id), ["team-1"]); XCTAssertNotNil(model.teamsError)
+    }
 }

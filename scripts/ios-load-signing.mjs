@@ -109,7 +109,8 @@ async function login(fetchImpl, clientId, clientSecret) {
   const response = await fetchImpl(`${SITE}/api/v1/auth/universal-auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ clientId, clientSecret })
+    body: JSON.stringify({ clientId, clientSecret }),
+    signal: AbortSignal.timeout(30_000)
   });
   if (!response.ok) throw new Error(`Infisical universal-auth login failed (HTTP ${response.status}).`);
   const body = parseBody(LoginResponseSchema, await response.json(), "Infisical universal-auth login");
@@ -122,7 +123,7 @@ async function readSecrets(fetchImpl, token, projectId, secretPath) {
   url.searchParams.set("environment", "prod");
   url.searchParams.set("secretPath", secretPath);
   url.searchParams.set("include_imports", "false");
-  const response = await fetchImpl(url, { headers: { authorization: `Bearer ${token}` } });
+  const response = await fetchImpl(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`Infisical read failed for ${secretPath} (HTTP ${response.status}).`);
   const body = parseBody(SecretsResponseSchema, await response.json(), `Infisical read ${secretPath}`);
   const map = new Map();

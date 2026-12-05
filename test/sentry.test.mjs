@@ -53,6 +53,17 @@ test("redactSentryUrl coarsens share paths and drops userinfo", () => {
   assert.match(redacted, /\[Filtered\]|%5BFiltered%5D/);
 });
 
+test("upload secrets and credential-shaped path segments never reach Sentry", () => {
+  const hex = "ab".repeat(32);
+  const upload = redactSentryUrl(`https://fleetlink.online/api/uploads/flu_${hex}`);
+  assert.equal(new URL(upload).pathname, "/api/uploads/[secret]");
+  assert.doesNotMatch(upload, /flu_/);
+  assert.doesNotMatch(upload, new RegExp(hex));
+  assert.equal(new URL(redactSentryUrl(`https://fleetlink.online/api/things/fla_${hex}`)).pathname, "/api/things/[secret]");
+  assert.equal(new URL(redactSentryUrl(`https://fleetlink.online/api/things/${hex}/more`)).pathname, "/api/things/[secret]/more");
+  assert.equal(new URL(redactSentryUrl("https://fleetlink.online/api/teams/team_1/members")).pathname, "/api/teams/[id]/members");
+});
+
 test("capture is a no-op without a DSN and the envelope never contains the password", async () => {
   const skipped = await captureWorkerException(new Error("boom"), new Request("https://fleetlink.online/a?password=hunter2"), {});
   assert.deepEqual(skipped, { sent: false });

@@ -311,6 +311,9 @@ public final class PortalManager: ObservableObject {
     private var loadedSharesContext: String?
     @Published public private(set) var shares: [PortalShare] = []
     @Published public private(set) var teams: [PortalTeam] = []
+    /// Why the last team load failed, for a retry row beside the team picker.
+    /// `nil` after a successful load and when signed out.
+    @Published public private(set) var teamsError: String?
     @Published public private(set) var isLoading: Bool = false
     @Published public private(set) var errorMessage: String?
     @Published public private(set) var analytics: PortalAnalytics = PortalAnalytics(
@@ -612,13 +615,34 @@ public final class PortalManager: ObservableObject {
     }
 
     public func fetchTeams(host: String = "https://fleetlink.online", token: String = "") async {
-        guard !token.isEmpty, let url = URL(string: "\(normalizedHost(host))/api/teams") else { return }
+        // A signed-out account owns no team list.  Clearing here keeps the
+        // previous account's teams out of the picker after sign-out.
+        guard !token.isEmpty else {
+            teams = []
+            teamsError = nil
+            return
+        }
+        guard let url = URL(string: "\(normalizedHost(host))/api/teams") else {
+            teamsError = "Could not load teams."
+            return
+        }
         do {
             let (data, http) = try await send(authorizedRequest(url: url, method: "GET", token: token))
-            guard (200...299).contains(http.statusCode) else { return }
+            if http.statusCode == 401 || http.statusCode == 403 {
+                teams = []
+                teamsError = "Your sign-in has ended.\u{00A0} Sign in again in Settings."
+                return
+            }
+            guard (200...299).contains(http.statusCode) else {
+                teamsError = serverMessage(from: data, fallback: "Could not load teams.")
+                return
+            }
             let res = try JSONDecoder().decode(ApiTeamsResponse.self, from: data)
             teams = res.teams
-        } catch {}
+            teamsError = nil
+        } catch {
+            teamsError = "Could not load teams.\u{00A0} Check the connection and try again."
+        }
     }
 
     public func createRedirect(

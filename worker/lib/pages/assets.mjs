@@ -22,7 +22,7 @@ function decode(base64) {
 
 // The logo, favicon, and touch icon, cut from the iOS app icon by scripts/build-brand.py.
 for (const [name, file] of Object.entries(BRAND_FILES)) {
-  ASSETS[name] = { type: file.type, body: decode(file.base64), fingerprint: file.base64.slice(0, 64) + file.base64.length };
+  ASSETS[name] = { type: file.type, body: decode(file.base64), fingerprint: file.base64 };
 }
 
 /** FNV-1a over every asset, so a deploy that changes one busts the cache for all. */
@@ -40,13 +40,15 @@ function fingerprint() {
 
 export const ASSET_VERSION = fingerprint();
 
-export function serveAsset(name) {
+// Fingerprinted asset URLs are immutable.  Unversioned URLs expire sooner.
+export function serveAsset(name, url) {
   const asset = ASSETS[name];
   if (!asset) return null;
+  const versioned = url?.searchParams.get("v") === ASSET_VERSION;
   return new Response(asset.body, {
     headers: {
       "Content-Type": asset.type,
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": versioned ? "public, max-age=31536000, immutable" : "public, max-age=3600",
       "X-Content-Type-Options": "nosniff"
     }
   });

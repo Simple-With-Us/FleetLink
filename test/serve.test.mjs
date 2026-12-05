@@ -145,6 +145,26 @@ test("subdomain links serve the share named by the subdomain", async () => {
   assert.equal((await call(env, "GET", "https://www.fleetlink.online/")).status, 200);
 });
 
+test("subdomain listings and redirects stay on the subdomain base, and the manifest keeps its unlock cookie", async () => {
+  const { env, ada } = await setup();
+  await put(env, ada, "/subdocs/a.txt", "a");
+  await put(env, ada, "/subdocs/docs/b.md", "# b");
+  const listing = await (await call(env, "GET", "https://subdocs.fleetlink.online/")).text();
+  assert.match(listing, /<a class="file-link" href="\/a\.txt">a\.txt /);
+  assert.match(listing, /href="\/docs\/">docs\//);
+  assert.doesNotMatch(listing, /href="\/subdocs\//);
+  const hop = await call(env, "GET", "https://subdocs.fleetlink.online/docs");
+  assert.equal(hop.status, 301);
+  assert.equal(hop.headers.get("location"), "/docs/");
+  const apexHop = await call(env, "GET", "/subdocs/docs");
+  assert.equal(apexHop.headers.get("location"), "/subdocs/docs/");
+
+  await put(env, ada, "/locked-manifest/a.txt", "a", { "x-fleet-password": "hunter2" });
+  const manifest = await call(env, "GET", "/locked-manifest?manifest=1&password=hunter2", { headers: { accept: "application/json" } });
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get("set-cookie"), /^fl_unlock_/);
+});
+
 function legacyBucket(env) {
   const now = Date.now();
   const r2 = env.FLEET_SHARES;
@@ -251,6 +271,18 @@ test("health, well-known documents, assets, and pages", async () => {
   }
   assert.equal((await call(env, "GET", "/dashboard")).status, 303);
   assert.equal((await call(env, "GET", "/admin")).status, 303);
+  // A healthy deep check is briefly reused:  two hits, one storage probe.
+  let probes = 0;
+  const list = env.FLEET_SHARES.list.bind(env.FLEET_SHARES);
+  env.FLEET_SHARES.list = async (...args) => { probes += 1; return list(...args); };
+  assert.equal((await callJson(env, "GET", "/health")).status, 200);
+  const afterFirst = probes;
+  assert.ok(afterFirst <= 1);
+  assert.equal((await callJson(env, "GET", "/health")).status, 200);
+  assert.equal(probes, afterFirst);
+  assert.equal((await callJson(env, "GET", "/health?check=live")).status, 200);
+  assert.equal(probes, afterFirst);
+  env.FLEET_SHARES.list = list;
   const shortcut = await call(env, "GET", "/api/shortcut/download");
   assert.equal(shortcut.headers.get("content-type"), "application/x-apple-shortcut");
   assert.match(await shortcut.text(), /X-Fleet-Token/);

@@ -248,16 +248,42 @@ else:
 ' <<<"$SCHEDULES"
 
 echo "Disabling workers.dev and preview URLs"
-curl --config "$WORKDIR/curl.cfg" -sS -X POST \
-  "${API}/workers/scripts/${SCRIPT_NAME}/subdomain" \
-  -H "Content-Type: application/json" \
-  --data '{"enabled":false,"previews_enabled":false}' >/dev/null || echo "workers.dev subdomain endpoint returned an error.  Confirm in the dashboard that workers.dev stays off."
+SUBDOMAIN_URL="${API}/workers/scripts/${SCRIPT_NAME}/subdomain"
+subdomain_is_disabled() {
+  python3 -c '
+import json, sys
+try:
+    body = json.load(sys.stdin)
+except ValueError:
+    sys.exit(1)
+if not isinstance(body, dict) or body.get("success") is not True:
+    sys.exit(1)
+result = body.get("result")
+if not isinstance(result, dict) or result.get("enabled") is not False or result.get("previews_enabled") is not False:
+    sys.exit(1)
+'
+}
+SUBDOMAIN_DISABLED=0
+if curl --config "$WORKDIR/curl.cfg" -fsS --max-time 10 --retry 2 --retry-max-time 20 -X POST \
+    "$SUBDOMAIN_URL" -H "Content-Type: application/json" \
+    --data '{"enabled":false,"previews_enabled":false}' | subdomain_is_disabled ||
+   curl --config "$WORKDIR/curl.cfg" -fsS --max-time 10 --retry 2 --retry-max-time 20 \
+    "$SUBDOMAIN_URL" | subdomain_is_disabled; then
+  SUBDOMAIN_DISABLED=1
+  echo "workers.dev and preview URLs disabled"
+else
+  echo "Could not verify workers.dev or preview URL settings.  Confirm both are off in the Cloudflare dashboard." >&2
+fi
 
 echo "Checking ${HEALTH_URL}"
 for attempt in 1 2 3 4 5 6; do
   if HEALTH="$(curl -fsS -D "$WORKDIR/health.headers" "$HEALTH_URL")"; then
     echo "$HEALTH"
     if grep -qi "x-fleet-release: ${SENTRY_RELEASE}" "$WORKDIR/health.headers"; then
+      if [[ "$SUBDOMAIN_DISABLED" == "0" ]]; then
+        echo "The worker is serving release ${SENTRY_RELEASE}, but alternate URL settings are unverified." >&2
+        exit 1
+      fi
       echo "Deploy finished for ${SCRIPT_NAME} (SENTRY_RELEASE=${SENTRY_RELEASE})."
       exit 0
     fi

@@ -106,6 +106,10 @@ test("bots and the owner edit and overwrite each other's team work;  the owner m
   const mgrList = await callJson(env, "GET", "/api/shares?scope=manager", (await bot(env, "CODEX")));
   assert.equal(mgrList.status, 200);
   assert.ok(mgrList.data.shares.some((s) => s.slug === "jay-private"));
+  // The MCP list tool accepts the same manager scope as the HTTP API.
+  const mgrTool = await rpcTool(env, (await bot(env, "CODEX")), "fleetlink_list_shares", { scope: "manager" });
+  assert.equal(mgrTool.error, null);
+  assert.ok(mgrTool.data.shares.some((s) => s.slug === "jay-private"));
 
   // The fleet owner requires team sharing, so a bot's personal ask is refused.
   const refused = await rpcTool(env, (await bot(env, "AG")), "fleetlink_create_share", { text: "draft", slug: "ag-draft", personal: true });
@@ -359,6 +363,30 @@ test("a bot can rotate its own token, keeping its limits scope; only its manager
   const kept = await callJson(env, "POST", "/api/agent/token", { ...(await bot(env, "JET")), json: {} });
   assert.equal(kept.status, 201);
   assert.equal(kept.data.api_token.limits_from, "own");
+});
+
+test("self-rotation keeps the presenting token's caps instead of resetting to the widest", async () => {
+  const { env, jay } = await fleet();
+  await callJson(env, "GET", "/api/me", { auth: jay });
+  const narrow = await callJson(env, "POST", "/api/bots/usr_agent_jet/tokens", {
+    auth: jay,
+    json: { name: "narrow", max_file_mb: 1, max_days: 2, allow_links: false, team_id: "team_fleet", expires_in_days: 5 }
+  });
+  assert.equal(narrow.status, 201, JSON.stringify(narrow.data));
+  assert.deepEqual(
+    [narrow.data.api_token.max_file_bytes, narrow.data.api_token.max_ttl_seconds, narrow.data.api_token.allow_links, narrow.data.api_token.team_id],
+    [1024 * 1024, 2 * 86400, false, "team_fleet"]
+  );
+  const rotated = await callJson(env, "POST", "/api/agent/token", { auth: { ["token"]: narrow.data.token }, json: {} });
+  assert.equal(rotated.status, 201, JSON.stringify(rotated.data));
+  assert.deepEqual(
+    [rotated.data.api_token.max_file_bytes, rotated.data.api_token.max_ttl_seconds, rotated.data.api_token.allow_links, rotated.data.api_token.team_id, rotated.data.api_token.expires_at],
+    [1024 * 1024, 2 * 86400, false, "team_fleet", narrow.data.api_token.expires_at]
+  );
+  // Asking for a longer life still ends no later than the presenting token.
+  const greedy = await callJson(env, "POST", "/api/agent/token", { auth: { ["token"]: narrow.data.token }, json: { expires_in_days: 365 } });
+  assert.equal(greedy.status, 201, JSON.stringify(greedy.data));
+  assert.equal(greedy.data.api_token.expires_at, narrow.data.api_token.expires_at);
 });
 
 test("fleet bot tokens under the fleet owner can post forever, renew forever, and create forever short links", async () => {

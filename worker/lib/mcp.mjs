@@ -76,7 +76,7 @@ const CreateLinkSchema = z.object({
 const SlugSchema = z.object({ slug: z.string().trim().min(1).max(80) }).strict();
 const RenewSchema = z.object({ slug: z.string().trim().min(1).max(80), days }).strict();
 const ListSchema = z.object({
-  scope: z.enum(["mine", "bots", "team", "teams", "all"]).optional(),
+  scope: z.enum(["mine", "bots", "manager", "team", "teams", "all"]).optional(),
   team_id: z.string().max(64).optional(),
   q: z.string().max(100).optional(),
   limit: z.number().int().min(1).max(200).optional(),
@@ -200,7 +200,7 @@ const TOOLS = [
       type: "object",
       additionalProperties: false,
       properties: {
-        scope: { type: "string", enum: ["mine", "bots", "team", "teams", "all"], description: "mine (default), bots (shares of bots you manage), team with team_id, teams, or all (admins)." },
+        scope: { type: "string", enum: ["mine", "bots", "manager", "team", "teams", "all"], description: "mine (default), bots (shares of bots you manage), manager (a bot lists its manager's shares), team with team_id, teams, or all (admins)." },
         team_id: { type: "string" },
         q: { type: "string", description: "Match the name or title." },
         limit: { type: "integer", minimum: 1, maximum: 200 },
@@ -557,12 +557,15 @@ async function toolDeleteShare(data, ctx) {
 async function toolWhoami(_data, ctx) {
   const summary = await accountSummary(ctx.env, ctx.principal.user, ctx.settings);
   const currentTier = tier(ctx.principal, ctx.settings);
+  const activeToken = ctx.principal.token;
+  const auth = { kind: ctx.principal.kind };
+  if (activeToken) {
+    const { id, name, team_id } = activeToken;
+    auth.token = { id, name, team_id };
+  }
   return toolResult({
     ...summary,
-    auth: {
-      kind: ctx.principal.kind,
-      token: ctx.principal.token ? { id: ctx.principal.token.id, name: ctx.principal.token.name, team_id: ctx.principal.token.team_id } : undefined
-    },
+    auth,
     limits: {
       max_file_bytes: fileByteLimit(ctx.principal, ctx.settings),
       max_share_bytes: currentTier.shareBytes,

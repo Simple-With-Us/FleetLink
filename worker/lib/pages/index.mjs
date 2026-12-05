@@ -44,7 +44,7 @@ function login(ctx, principal, settings) {
         </form>
       </section>
       <section class="card" id="signup">
-        <h2>Create An Account</h2>
+        <h2 tabindex="-1">Create An Account</h2>
         <p class="muted">${signupNote}&#160; Your account is protected by a passkey on this device.</p>
         <form id="signup-form">
           <label for="su-name">Display name</label>
@@ -62,7 +62,7 @@ function login(ctx, principal, settings) {
 }
 
 function table(id, headers) {
-  return `<div class="table-wrap"><table><thead><tr>${headers.map(([label, cls, sortKey]) => `<th${cls ? ` class="${cls}"` : ""}${sortKey ? ` data-sort="${sortKey}"` : ""}>${label}</th>`).join("")}</tr></thead><tbody id="${id}"></tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr>${headers.map(([label, cls, sortKey]) => `<th scope="col"${cls ? ` class="${cls}"` : ""}${sortKey ? ` data-sort="${sortKey}"` : ""}>${sortKey ? `<button type="button" class="sort-button">${label}<span class="sort-indicator" aria-hidden="true">↕</span></button>` : label}</th>`).join("")}</tr></thead><tbody id="${id}"></tbody></table></div>`;
 }
 
 function dashboard(ctx, principal) {
@@ -108,23 +108,27 @@ function dashboard(ctx, principal) {
         <div class="share-controls">
         <form id="share-search">
           <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My Shares</option></select></div>
-          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" placeholder="Name, title, or destination"></div>
+          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" maxlength="100" placeholder="Name, link, owner, or team"></div>
           <div class="end"><button type="submit" class="secondary">Search</button></div>
         </form>
         <div class="chip-row" id="share-chips">
-          <button type="button" class="chip active" data-filter="all">All</button>
-          <button type="button" class="chip" data-filter="personal">Personal</button>
-          <button type="button" class="chip" data-filter="team">Team</button>
-          <button type="button" class="chip" data-filter="files">Files</button>
-          <button type="button" class="chip" data-filter="link">Links</button>
-          <button type="button" class="chip" data-filter="forever">Forever</button>
-          <button type="button" class="chip" data-filter="password">Password</button>
+          <button type="button" class="chip active" aria-pressed="true" data-filter="all">All</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="personal">Personal</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="team">Team</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="files">Files</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="link">Links</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="forever">Forever</button>
+          <button type="button" class="chip" aria-pressed="false" data-filter="password">Password</button>
         </div>
-        <div id="share-summary" class="share-summary"></div>
+        <div id="share-summary" class="share-summary" role="status">Loading Shares…</div>
         </div>
         <div id="share-bulk" class="actions bulk-bar" hidden></div>
-        ${table("share-rows", [['<label class="select-hit"><input type="checkbox" id="share-select-all" aria-label="Select all shares"></label>', "select-col"], ["Name", "sortable", "name"], ["Contents", "sortable", "contents"], ["Owner", "hide-sm sortable", "owner"], ["Views", "sortable", "views"], ["Downloads", "sortable", "downloads"], ["Expires", "sortable", "expires"], ["", ""]])}
-        <p id="share-empty" class="empty" hidden>Nothing here yet.&#160; Use New Share to make a link.</p>
+        ${table("share-rows", [['<label class="select-hit"><input type="checkbox" id="share-select-all" aria-label="Select all shares"></label>', "select-col"], ["Name", "sortable", "name"], ["Contents", "sortable", "contents"], ["Owner", "hide-sm sortable", "owner"], ["Views", "hide-sm sortable", "views"], ["Downloads", "hide-sm sortable", "downloads"], ["Expires", "sortable", "expires"], ["", ""]])}
+        <p id="share-empty" class="empty" hidden></p>
+        <div id="share-error" class="notice error" hidden>
+          <p id="share-error-message" role="alert"></p>
+          <button type="button" id="share-retry" class="secondary">Try Again</button>
+        </div>
         <p><button type="button" id="share-more" class="secondary" hidden>Load More</button></p>
 
       <div id="panel-analytics" class="analytics">
