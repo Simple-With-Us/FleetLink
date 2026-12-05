@@ -135,6 +135,24 @@ test("per-client rate limits answer 429 with Retry-After on downloads and auth",
   assert.notEqual(auth[7], 429);
 });
 
+test("share password guesses draw on the auth allowance, per client and share", async () => {
+  // The allowance stays above the harness's own sign-up traffic; guesses use their own bucket.
+  const { env, admin } = await setup({ RATE_AUTH_PER_IP_MINUTE: "8" });
+  await put(env, admin, "/guess-me/a.txt", "secret", { "x-fleet-password": "hunter2" });
+  await put(env, admin, "/other-lock/a.txt", "secret", { "x-fleet-password": "hunter2" });
+  resetRateLimits();
+  const guess = (slug, password, ip) => call(env, "POST", `/${slug}`, {
+    body: new URLSearchParams({ password }).toString(),
+    headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip }
+  });
+  const codes = [];
+  for (let i = 0; i < 9; i++) codes.push((await guess("guess-me", "nope", "203.0.113.20")).status);
+  assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 200, 200, 429]);
+  // Another share keeps its own budget, and the right password still opens from a fresh client.
+  assert.equal((await guess("other-lock", "nope", "203.0.113.20")).status, 200);
+  assert.equal((await guess("guess-me", "hunter2", "203.0.113.21")).status, 303);
+});
+
 async function mcpTool(env, auth, name, args = {}, headers = {}) {
   const res = await callJson(env, "POST", "/mcp", { auth, headers, json: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });
   return res;

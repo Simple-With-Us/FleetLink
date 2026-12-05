@@ -1,6 +1,8 @@
 import SwiftUI
 
 public struct DirectoryView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     let items: [ArtifactItem]
     let onSelect: (ArtifactItem) -> Void
     let selectedItem: ArtifactItem?
@@ -23,27 +25,18 @@ public struct DirectoryView: View {
                                 .font(.title3)
                                 .foregroundColor(colorForKind(item.kind))
                                 .frame(width: 28)
+                                .accessibilityHidden(true)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name)
                                     .font(.body)
                                     .foregroundColor(.primary)
-                                    .lineLimit(1)
+                                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                                    .fixedSize(horizontal: false, vertical: true)
 
-                                HStack(spacing: 8) {
-                                    Text(item.kind.displayName)
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-
-                                    if let size = item.formattedSize {
-                                        Text("•")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                        Text(size)
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                    }
-                                }
+                                Text(item.kind.displayName + (item.formattedSize.map { " · \($0)" } ?? ""))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
                             }
 
                             Spacer()
@@ -51,13 +44,17 @@ public struct DirectoryView: View {
                             if selectedItem?.id == item.id {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundColor(.accentColor)
+                                    .accessibilityHidden(true)
                             } else {
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
                                     .foregroundColor(Color(UIColor.tertiaryLabel))
+                                    .accessibilityHidden(true)
                             }
                         }
                         .padding(.vertical, 4)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                     .accessibilityLabel("\(item.name), \(item.kind.displayName)\(item.formattedSize.map { ", \($0)" } ?? "")")
                     .accessibilityAddTraits(selectedItem?.id == item.id ? .isSelected : [])

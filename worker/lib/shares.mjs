@@ -312,6 +312,9 @@ async function reclaimExpired(env, slug) {
  * racing for one name cannot both win.
  */
 export async function createShare(env, principal, input) {
+  // Every creation path funnels through here, so an unknown access level is
+  // refused once, centrally, instead of silently landing as edit.
+  if (input.team_access != null && !TEAM_ACCESS.includes(input.team_access)) throw badRequest("team_access is view or edit.");
   const kind = input.kind === "link" || input.url || input.target_url ? "link" : "files";
   if (kind === "link") requireLinksAllowed(principal);
   const ts = now();

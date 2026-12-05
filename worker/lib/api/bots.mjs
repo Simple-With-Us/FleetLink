@@ -276,7 +276,7 @@ export function botRoutes(router) {
       name: input.name || `${seat} via simple-tools`,
       expires_in_days: input.expires_in_days ?? null,
       limits_from: scope
-    });
+    }, principal.token);
     await audit(ctx.env, principal.user.id, "bot.token.create", principal.user.id, { token_id: made.api_token.id, via: "simple-tools" });
     return json({ ...made, seat, user_id: principal.user.id }, 201);
   });

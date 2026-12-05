@@ -126,3 +126,16 @@ public struct ShareArtifact: Identifiable, Sendable {
         items.first
     }
 }
+
+/// Determines which web links belong to FleetLink before a Clip opens them.
+enum FleetLinkArtifactURL {
+    static func isFirstPartyHTTPS(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, url.port == nil,
+              let host = url.host?.lowercased() else { return false }
+        return ShareSession.allowedOrigin("https://" + host) != nil
+    }
+
+    static func isClipShare(_ url: URL) -> Bool {
+        isFirstPartyHTTPS(url) && url.pathComponents.contains { $0 != "/" && !$0.isEmpty }
+    }
+}

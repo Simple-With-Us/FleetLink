@@ -3,7 +3,7 @@ export const DASHBOARD_JS = String.raw`
 (function () {
   "use strict";
   var FL = window.FL, h = FL.h;
-  var state = { me: null, teams: [], next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", liveSearch: "", selected: new Set(), traffic: new Map() };
+  var state = { me: null, teams: [], next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", query: "", selected: new Set(), traffic: new Map() };
   var root = document.getElementById("dashboard");
   if (!root) return;
   var isAdmin = root.dataset.admin === "1";
@@ -50,7 +50,7 @@ export const DASHBOARD_JS = String.raw`
     var scope = document.getElementById("share-scope");
     var keep = scope.value;
     scope.replaceChildren(h("option", { value: "mine", text: "My Shares" }));
-    if (state.teams.length) scope.append(h("option", { value: "teams", text: "All My Teams" }));
+    if (state.teams.length) scope.append(h("option", { value: "teams", text: "Shares From My Teams" }));
     if (state.me && state.me.bots && state.me.bots.count) scope.append(h("option", { value: "bots", text: "My Bots' Shares" }));
     state.teams.forEach(function (t) { scope.append(h("option", { value: "team:" + t.id, text: "Team: " + t.name })); });
     if (isAdmin) scope.append(h("option", { value: "all", text: "Everyone (Admin)" }));
@@ -65,9 +65,9 @@ export const DASHBOARD_JS = String.raw`
   }
 
   // Shares
-  function rowMenu(actions) {
+  function rowMenu(actions, name) {
     return h("details", { class: "rowmenu" },
-      h("summary", { "aria-label": "Row actions", title: "Row actions", text: "\u2022\u2022\u2022" }),
+      h("summary", { "aria-label": name ? "Actions for " + name : "Row Actions", title: "Row Actions", text: "…" }),
       actions);
   }
 
@@ -101,15 +101,26 @@ export const DASHBOARD_JS = String.raw`
     } });
     var hit = h("label", { class: "select-hit" }, box);
     var traffic = state.traffic.get(share.slug);
+    var mobileExpiry = share.expires_at
+      ? h("time", { datetime: share.expires_at, title: FL.when(share.expires_at), text: "Expires in " + FL.compact(share.expires_at) })
+      : "Never Expires";
+    var posted = share.created_at
+      ? h("time", { class: "small muted", datetime: share.created_at, text: "Posted " + FL.when(share.created_at) })
+      : null;
     var row = h("tr", null,
       h("td", { class: "select-col" }, hit),
-      h("td", null, h("a", { href: share.url, target: "_blank", rel: "noopener", class: "mono slug-a", text: share.slug }, FL.openIcon()), share.title ? h("div", { class: "small muted", text: share.title }) : null, share.kind === "link" ? h("div", { class: "small muted", text: "→ " + share.target_url }) : null),
+      h("td", null,
+        h("a", { href: share.url, target: "_blank", rel: "noopener", class: "mono slug-a", text: share.slug }, FL.openIcon()),
+        share.title ? h("div", { class: "small muted", text: share.title }) : null,
+        share.kind === "link" ? h("div", { class: "small muted", text: "→ " + share.target_url }) : null,
+        posted ? h("div", null, posted) : null,
+        h("div", { class: "small muted mobile-expiry", "aria-hidden": "true" }, mobileExpiry)),
       h("td", null, tags),
       h("td", { class: "hide-sm" }, share.owner && share.owner.display_name ? share.owner.display_name : ""),
-      h("td", { class: "small num", title: "Views in the last 30 days", text: traffic ? String(traffic.views) : "" }),
-      h("td", { class: "small num", title: "Downloads in the last 30 days", text: traffic ? String(traffic.downloads) : "" }),
+      h("td", { class: "small num hide-sm", title: "Views in the last 30 days", text: traffic ? String(traffic.views) : "" }),
+      h("td", { class: "small num hide-sm", title: "Downloads in the last 30 days", text: traffic ? String(traffic.downloads) : "" }),
       h("td", null, expires),
-      h("td", { class: "row-actions" }, rowMenu(actions)));
+      h("td", { class: "row-actions" }, rowMenu(actions, share.slug)));
     return row;
   }
 
@@ -128,8 +139,21 @@ export const DASHBOARD_JS = String.raw`
     return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
   }
 
+  var fieldSeq = 0;
   function field(label, input, hint) {
-    return h("div", null, h("label", { text: label }), input, hint ? h("div", { class: "small muted", text: hint }) : null);
+    if (input && input.tagName && !input.id) {
+      var base = (input.getAttribute("name") || "field").replace(/[^A-Za-z0-9_-]+/g, "-");
+      input.id = "fld-" + base + "-" + (++fieldSeq);
+    }
+    var hintEl = null;
+    if (hint && input && input.id) {
+      hintEl = h("div", { class: "small muted", id: input.id + "-hint", text: hint });
+      var described = input.getAttribute("aria-describedby");
+      input.setAttribute("aria-describedby", described ? described + " " + hintEl.id : hintEl.id);
+    } else if (hint) {
+      hintEl = h("div", { class: "small muted", text: hint });
+    }
+    return h("div", null, h("label", input && input.id ? { for: input.id, text: label } : { text: label }), input, hintEl);
   }
 
   function openEditor(share, row) {
@@ -433,17 +457,6 @@ export const DASHBOARD_JS = String.raw`
     else if (state.filterChip === "forever") list = list.filter(function (s) { return s.expires_at === null; });
     else if (state.filterChip === "password") list = list.filter(function (s) { return Boolean(s.has_password); });
 
-    if (state.liveSearch) {
-      var term = state.liveSearch.toLowerCase();
-      list = list.filter(function (s) {
-        return (s.slug && s.slug.toLowerCase().indexOf(term) !== -1) ||
-               (s.title && s.title.toLowerCase().indexOf(term) !== -1) ||
-               (s.target_url && s.target_url.toLowerCase().indexOf(term) !== -1) ||
-               (s.owner && s.owner.display_name && s.owner.display_name.toLowerCase().indexOf(term) !== -1) ||
-               (s.team && s.team.name && s.team.name.toLowerCase().indexOf(term) !== -1);
-      });
-    }
-
     // Bulk actions only ever act on what is on screen: drop selections the
     // active chip or search filter has hidden, before the bar counts them.
     var visible = new Set(list.map(function (s) { return s.slug; }));
@@ -468,9 +481,9 @@ export const DASHBOARD_JS = String.raw`
           var statA = state.traffic.get(a.slug), statB = state.traffic.get(b.slug);
           res = ((statA && statA[state.sortKey]) || 0) - ((statB && statB[state.sortKey]) || 0);
         } else if (state.sortKey === "expires") {
-          var expA = a.expires_at === null ? (state.sortDir === "asc" ? Infinity : -Infinity) : a.expires_at;
-          var expB = b.expires_at === null ? (state.sortDir === "asc" ? Infinity : -Infinity) : b.expires_at;
-          res = expA - expB;
+          if (a.expires_at === null) return b.expires_at === null ? 0 : 1;
+          if (b.expires_at === null) return -1;
+          res = Date.parse(a.expires_at) - Date.parse(b.expires_at);
         }
         return state.sortDir === "desc" ? -res : res;
       });
@@ -479,21 +492,33 @@ export const DASHBOARD_JS = String.raw`
     document.querySelectorAll("#panel-shares th[data-sort]").forEach(function (th) {
       var k = th.dataset.sort;
       th.classList.remove("sort-asc", "sort-desc");
+      th.removeAttribute("aria-sort");
       if (k === state.sortKey) {
+        th.setAttribute("aria-sort", state.sortDir === "desc" ? "descending" : "ascending");
         th.classList.add(state.sortDir === "desc" ? "sort-desc" : "sort-asc");
       }
     });
 
     var summaryEl = document.getElementById("share-summary");
-    if (summaryEl) {
+    if (summaryEl && !shareLoading && !shareFailed) {
       var totalBytes = list.reduce(function (sum, s) { return sum + (Number(s.total_bytes) || 0); }, 0);
-      summaryEl.textContent = "Showing " + list.length + (state.allShares.length !== list.length ? " of " + state.allShares.length : "") + " shares (" + FL.bytes(totalBytes) + ")";
+      var loadedCount = state.allShares.length;
+      var count = list.length + (loadedCount === list.length ? "" : " of " + loadedCount);
+      var label = loadedCount === 1 ? "share" : "shares";
+      summaryEl.textContent = "Showing " + count + " " + label + " (" + FL.bytes(totalBytes) + ")" +
+        (state.next ? " · More available" : "");
     }
 
     var body = document.getElementById("share-rows");
     body.replaceChildren();
     list.forEach(function (s) { body.append(shareRow(s)); });
-    document.getElementById("share-empty").hidden = list.length > 0;
+    var empty = document.getElementById("share-empty");
+    empty.hidden = shareLoading || shareFailed || list.length > 0;
+    empty.textContent = state.filterChip !== "all"
+      ? state.next ? "None of the loaded shares match this filter.\u00a0 Load more to check the next page." : "No shares match this filter."
+      : state.query ? "No shares match your search."
+      : state.shareScope === "mine" ? "You have no active shares.\u00a0 Use New Share to make a link."
+      : "No active shares in this scope.";
     syncSelectAll();
     renderBulkBar();
   }
@@ -525,35 +550,72 @@ export const DASHBOARD_JS = String.raw`
     } else {
       return null;
     }
-    return h("select", { class: "small sharing", "aria-label": "Who can see " + share.slug, onchange: async function (e) {
+    return h("select", { class: "small sharing", "aria-label": "Team access for " + share.slug, onchange: async function (e) {
       var parts = e.target.value.split("|");
       var body = parts[0] ? { team_id: parts[0], team_access: parts[1] } : { team_id: null };
       if (!isOwner) body = { team_access: parts[1] };
       try {
         await FL.api("PATCH", "/api/shares/" + encodeURIComponent(share.slug), body);
-        FL.toast(parts[0] ? "Shared with the team (" + (parts[1] === "edit" ? "can edit" : "view only") + ").\u00a0 You still own it." : "Personal again.\u00a0 Only you can see it.");
+        FL.toast(parts[0] ? "Shared with the team (" + (parts[1] === "edit" ? "can edit" : "view only") + ").\u00a0 You still own it." : "Removed team access to " + share.slug + ".");
         loadShares(false);
       } catch (err) { FL.fail(err); loadShares(false); }
     } }, options);
   }
 
+  var shareSeq = 0, shareLoading = false, shareFailed = false, retryAppend = false;
   async function loadShares(append) {
     var scope = document.getElementById("share-scope").value || "mine";
-    var q = document.getElementById("share-q").value.trim();
+    if (append && (shareLoading || !state.next)) return;
+    var seq = ++shareSeq;
+    var changed = state.shareScope !== scope || state.loadedQuery !== state.query;
     var params = new URLSearchParams();
     if (scope.indexOf("team:") === 0) { params.set("scope", "team"); params.set("team_id", scope.slice(5)); }
     else params.set("scope", scope);
-    if (q) params.set("q", q);
-    if (append && state.next) params.set("before", state.next);
-    var data = await FL.api("GET", "/api/shares?" + params.toString());
-    if (!append) state.allShares = data.shares.slice();
-    else state.allShares = state.allShares.concat(data.shares);
-    state.next = data.next;
-    document.getElementById("share-more").hidden = !data.next;
-    var live = new Set(state.allShares.map(function (s) { return s.slug; }));
-    Array.from(state.selected).forEach(function (slug) { if (!live.has(slug)) state.selected.delete(slug); });
-    loadTraffic(scope).catch(function () {});
-    renderShares();
+    if (state.query) params.set("q", state.query);
+    if (append) params.set("before", state.next);
+
+    var more = document.getElementById("share-more");
+    var summary = document.getElementById("share-summary");
+    var error = document.getElementById("share-error");
+    shareLoading = true;
+    shareFailed = false;
+    error.hidden = true;
+    more.disabled = true;
+    summary.textContent = append ? "Loading More Shares…" : "Loading Shares…";
+    document.getElementById("share-empty").hidden = true;
+    if (changed) {
+      state.allShares = [];
+      state.selected.clear();
+      state.next = null;
+      more.hidden = true;
+      renderShares();
+    }
+
+    try {
+      var data = await FL.api("GET", "/api/shares?" + params.toString());
+      if (seq !== shareSeq) return;
+      state.allShares = append ? state.allShares.concat(data.shares) : data.shares;
+      state.next = data.next;
+      state.shareScope = scope;
+      state.loadedQuery = state.query;
+      more.hidden = !data.next;
+      if (!append) loadTraffic(scope).catch(function () {});
+    } catch (err) {
+      if (seq !== shareSeq) return;
+      shareFailed = true;
+      retryAppend = append;
+      summary.textContent = "";
+      document.getElementById("share-error-message").textContent = append
+        ? "Couldn’t load more shares."
+        : "Couldn’t load shares.";
+      error.hidden = false;
+    } finally {
+      if (seq === shareSeq) {
+        shareLoading = false;
+        more.disabled = shareFailed;
+        renderShares();
+      }
+    }
   }
 
   // One short-lived analytics response feeds both the head metrics and the
@@ -896,8 +958,8 @@ export const DASHBOARD_JS = String.raw`
         var f = FL.form(e.currentTarget);
         try { await FL.api("POST", "/api/teams/" + team.id + "/members", { email: f.email, role: f.role }); FL.toast("Added."); loadTeamsPanel(); } catch (err) { FL.fail(err); }
       } },
-        h("div", null, h("label", { text: "Add By Email" }), h("input", { type: "email", name: "email", required: true, placeholder: "person@example.com" })),
-        h("div", null, h("label", { text: "Role" }), h("select", { name: "role" }, h("option", { value: "member", text: "Member" }), mine === "owner" ? h("option", { value: "admin", text: "Admin" }) : null)),
+        h("div", null, h("label", { for: "team-" + team.id + "-add-email", text: "Add By Email" }), h("input", { id: "team-" + team.id + "-add-email", type: "email", name: "email", required: true, placeholder: "person@example.com" })),
+        h("div", null, h("label", { for: "team-" + team.id + "-add-role", text: "Role" }), h("select", { id: "team-" + team.id + "-add-role", name: "role" }, h("option", { value: "member", text: "Member" }), mine === "owner" ? h("option", { value: "admin", text: "Admin" }) : null)),
         h("div", { class: "end" }, h("button", { type: "submit", text: "Add Person" })));
       card.append(add);
     }
@@ -1013,7 +1075,8 @@ export const DASHBOARD_JS = String.raw`
 
   // Wire up
   document.getElementById("share-scope").addEventListener("change", function () { loadShares(false).catch(FL.fail); loadAnalytics().catch(FL.fail); });
-  document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); loadShares(false).catch(FL.fail); });
+  document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); state.query = document.getElementById("share-q").value.trim(); loadShares(false); });
+  document.getElementById("share-retry").addEventListener("click", function () { loadShares(retryAppend); });
   document.getElementById("share-more").addEventListener("click", function () { loadShares(true).catch(FL.fail); });
   document.getElementById("new-files").addEventListener("submit", uploadFiles);
   document.getElementById("new-link").addEventListener("submit", createLink);
@@ -1050,9 +1113,12 @@ export const DASHBOARD_JS = String.raw`
     var base = "/api/bots/" + encodeURIComponent(b.id);
     var actions = h("div", { class: "actions" });
     if (active) actions.append(h("button", { type: "button", class: "small secondary", text: "New Token", onclick: async function () {
-      var name = window.prompt("Name this token (where the bot runs)", b.seat + " token");
+      var name = window.prompt("Name this token (where the bot runs).  Cancel stops without making a token.", b.seat + " token");
       if (!name) return;
-      var follow = FL.confirm("Should this token follow your limits as they change?\n\nOK:  it always has your current file size, lifetime, and storage limits.\nCancel:  it keeps the bot's own, widest limits.");
+      var choice = window.prompt("Which limits should this token use?  Type mine for your current file size, lifetime, and storage limits as they change, or bot for the bot's own, widest limits.  Cancel stops without making a token.", "bot");
+      if (choice === null) return;
+      var follow = /^(mine|my|manager)$/i.test(choice.trim());
+      if (!follow && !/^(bot|own)$/i.test(choice.trim())) { FL.toast("Type mine or bot, or cancel to stop.", "error"); return; }
       try {
         var made = await FL.api("POST", base + "/tokens", { name: name, limits_from: follow ? "manager" : "own" });
         showBotSecret(b, made, follow);
@@ -1095,7 +1161,7 @@ export const DASHBOARD_JS = String.raw`
       h("td", { class: "hide-sm" }, b.usage.shares + " · " + FL.bytes(b.usage.bytes)),
       h("td", null, String(b.token_count), b.token_last_used_at ? h("div", { class: "small muted", text: "used " + FL.relative(b.token_last_used_at) }) : null),
       h("td", null, h("span", { class: "pill" + (active ? " green" : " red"), text: b.status })),
-      h("td", { class: "row-actions" }, h("button", { type: "button", class: "small secondary", text: "Rename", title: "Rename " + b.display_name, onclick: function () { openBotEditor(b, row); } }), rowMenu(actions)));
+      h("td", { class: "row-actions" }, h("button", { type: "button", class: "small secondary", text: "Rename", title: "Rename " + b.display_name, onclick: function () { openBotEditor(b, row); } }), rowMenu(actions, b.display_name)));
     return row;
   }
 
@@ -1141,10 +1207,10 @@ export const DASHBOARD_JS = String.raw`
     manual.addEventListener("change", syncCaps);
     var save = h("button", { type: "submit", text: "Save Default" });
     var form = h("form", { onsubmit: saveBotDefaults },
-      h("div", { class: "row" },
+      h("fieldset", null, h("legend", { text: "Bot default limits" }), h("div", { class: "row" },
         h("div", null, h("label", null, legacy, " Widest limits (fleet default)"), h("div", { class: "small muted", text: "New and inheriting bots keep the fleet's admin-tier maximums." })),
         h("div", null, h("label", null, account, " Follow my account limits"), h("div", { class: "small muted", text: "Inheriting bots always work with your current allowances, adjusting automatically.  Never wider than your own." })),
-        h("div", null, h("label", null, manual, " Manual maxes"), h("div", { class: "small muted", text: "Caps on your account allowances for inheriting bots.  A cap only tightens." }))),
+        h("div", null, h("label", null, manual, " Manual maxes"), h("div", { class: "small muted", text: "Caps on your account allowances for inheriting bots.  A cap only tightens." })))),
       defaultCapsBox,
       h("div", { class: "actions mt" }, save));
     box.replaceChildren(h("div", { class: "card" },
@@ -1258,11 +1324,11 @@ export const DASHBOARD_JS = String.raw`
     var save = h("button", { type: "submit", text: "Save Changes" });
     var form = h("form", { onsubmit: function (e) { saveBotEditor(e, b, editorRow, save); } },
       h("div", { class: "row" }, field("Display name", h("input", { type: "text", name: "display_name", value: b.display_name, maxlength: "64" }))),
-      h("div", { class: "row" },
+      h("fieldset", null, h("legend", { text: "Bot limits" }), h("div", { class: "row" },
         h("div", null, h("label", null, inherit, " Account default"), h("div", { class: "small muted", text: "Follows the default limits for your bots (above), live.  Currently:  " + defaultModeLabel((state.me && state.me.bot_defaults ? state.me.bot_defaults.mode : "legacy")) + "." })),
         h("div", null, h("label", null, legacy, " Widest limits (fleet default)"), h("div", { class: "small muted", text: "The shipped behavior:  the bot keeps the fleet's admin-tier maximums.  Every existing bot works this way." })),
         h("div", null, h("label", null, account, " Follow my account limits"), h("div", { class: "small muted", text: "The bot always works with your current allowances, adjusting automatically when they change.  Never wider than your own." })),
-        h("div", null, h("label", null, manual, " Manual maxes"), h("div", { class: "small muted", text: "Caps on your account allowances for this bot.  A cap only tightens;  it can never raise them." }))),
+        h("div", null, h("label", null, manual, " Manual maxes"), h("div", { class: "small muted", text: "Caps on your account allowances for this bot.  A cap only tightens;  it can never raise them." })))),
       capsBox,
       h("div", { class: "row" }, h("div", null, h("label", null, viewBox, " Let this bot read my account"), h("div", { class: "small muted", text: "Read-only:  it can list your shares, teams and traffic, never change anything, and cannot reach tokens, passkeys or admin pages." }))),
       h("div", { class: "actions mt" },
@@ -1336,7 +1402,7 @@ export const DASHBOARD_JS = String.raw`
   document.getElementById("bot-form").addEventListener("submit", addBot);
 
   document.querySelectorAll("#panel-shares th[data-sort]").forEach(function (th) {
-    th.addEventListener("click", function () {
+    th.querySelector("button").addEventListener("click", function () {
       var k = th.dataset.sort;
       if (state.sortKey === k) {
         state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
@@ -1364,20 +1430,14 @@ export const DASHBOARD_JS = String.raw`
   var chips = document.querySelectorAll("#share-chips .chip");
   chips.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      chips.forEach(function (c) { c.classList.remove("active"); });
-      btn.classList.add("active");
+      chips.forEach(function (c) {
+        c.classList.toggle("active", c === btn);
+        c.setAttribute("aria-pressed", String(c === btn));
+      });
       state.filterChip = btn.dataset.filter;
       renderShares();
     });
   });
-
-  var searchInput = document.getElementById("share-q");
-  if (searchInput) {
-    searchInput.addEventListener("input", function (e) {
-      state.liveSearch = e.target.value.trim().toLowerCase();
-      renderShares();
-    });
-  }
 
   var analyticsDays = document.getElementById("analytics-days");
   if (analyticsDays) analyticsDays.addEventListener("change", function () { loadAnalytics().catch(FL.fail); });
@@ -1404,8 +1464,22 @@ export const DASHBOARD_JS = String.raw`
   });
   document.addEventListener("click", function (e) {
     var item = e.target && e.target.closest ? e.target.closest(".rowmenu .actions button, .rowmenu .actions a") : null;
-    if (item) { var own = item.closest("details.rowmenu"); if (own) own.open = false; }
+    if (item) {
+      var own = item.closest("details.rowmenu");
+      if (own) {
+        own.open = false;
+        if (own.contains(document.activeElement)) own.querySelector("summary").focus();
+      }
+    }
     document.querySelectorAll("details.rowmenu[open]").forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+  });
+  document.getElementById("share-rows").addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var menu = e.target.closest("details.rowmenu[open]");
+    if (!menu) return;
+    e.preventDefault();
+    menu.open = false;
+    menu.querySelector("summary").focus();
   });
   // An open row menu sits inside the table's horizontal scroll box, which
   // clips it, so while it is open it is positioned against the viewport.
@@ -1435,7 +1509,7 @@ export const DASHBOARD_JS = String.raw`
   window.addEventListener("scroll", function () {
     document.querySelectorAll("details.rowmenu[open]").forEach(function (d) { d.open = false; });
   }, true);
-  loadMe().then(loadTeams).then(function () { return loadShares(false); }).catch(FL.fail);
+  loadMe().then(loadTeams).catch(FL.fail).then(function () { return loadShares(false); }).catch(FL.fail);
   void show;
 })();
 `;

@@ -139,15 +139,41 @@ export const APP_JS = String.raw`
     return data;
   };
 
-  FL.toast = function (message, kind) {
+  // The page shell hosts both live regions up front, so an assertive alert
+  // is announced even on the first error.  Errors stay until dismissed;
+  // other messages clear themselves.
+  function toastRegions() {
     var host = document.getElementById("toast");
     if (!host) {
-      host = FL.h("div", { id: "toast", role: "status", "aria-live": "polite" });
+      host = FL.h("div", { id: "toast" });
       document.body.append(host);
     }
-    host.replaceChildren(FL.h("div", { class: "notice " + (kind || "ok"), text: message }));
+    var status = document.getElementById("toast-status");
+    if (!status) {
+      status = FL.h("div", { id: "toast-status", role: "status", "aria-live": "polite" });
+      host.append(status);
+    }
+    var alert = document.getElementById("toast-alert");
+    if (!alert) {
+      alert = FL.h("div", { id: "toast-alert", role: "alert" });
+      host.append(alert);
+    }
+    return { status: status, alert: alert };
+  }
+
+  FL.toast = function (message, kind) {
+    var regions = toastRegions();
     clearTimeout(FL._toastTimer);
-    FL._toastTimer = setTimeout(function () { host.replaceChildren(); }, kind === "error" ? 7000 : 3500);
+    if (kind === "error") {
+      regions.status.replaceChildren();
+      regions.alert.replaceChildren(FL.h("div", { class: "notice error" },
+        FL.h("span", { text: message }),
+        FL.h("button", { type: "button", class: "small secondary", "aria-label": "Dismiss message", text: "Dismiss", onclick: function () { regions.alert.replaceChildren(); } })));
+      return;
+    }
+    regions.alert.replaceChildren();
+    regions.status.replaceChildren(FL.h("div", { class: "notice " + (kind || "ok"), text: message }));
+    FL._toastTimer = setTimeout(function () { regions.status.replaceChildren(); }, 3500);
   };
 
   FL.fail = function (err) { FL.toast(err && err.message ? err.message : String(err), "error"); };
@@ -261,17 +287,44 @@ export const APP_JS = String.raw`
 
   FL.tabs = function (root, onShow) {
     var buttons = Array.prototype.slice.call(root.querySelectorAll("[role=tab]"));
+    if (!buttons.length) return function () {};
+    buttons.forEach(function (b) {
+      if (!b.id) b.id = "tab-" + b.dataset.tab;
+      b.setAttribute("aria-controls", "panel-" + b.dataset.tab);
+      var panel = document.getElementById("panel-" + b.dataset.tab);
+      if (panel) panel.setAttribute("aria-labelledby", b.id);
+    });
     function show(name, push) {
       buttons.forEach(function (b) {
         var on = b.dataset.tab === name;
         b.setAttribute("aria-selected", on ? "true" : "false");
+        b.tabIndex = on ? 0 : -1;
         var panel = document.getElementById("panel-" + b.dataset.tab);
         if (panel) panel.hidden = !on;
       });
       if (push) history.replaceState(null, "", "#" + name);
       if (onShow) onShow(name);
     }
-    buttons.forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.tab, true); }); });
+    function activate(index) {
+      var b = buttons[(index + buttons.length) % buttons.length];
+      show(b.dataset.tab, true);
+      b.focus();
+    }
+    buttons.forEach(function (b, i) {
+      b.addEventListener("click", function () { show(b.dataset.tab, true); });
+      b.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); activate(i + 1); }
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); activate(i - 1); }
+        else if (e.key === "Home") { e.preventDefault(); activate(0); }
+        else if (e.key === "End") { e.preventDefault(); activate(buttons.length - 1); }
+      });
+    });
+    // A same-page link such as /dashboard#account only changes the hash,
+    // so re-show instead of waiting for a fresh load.
+    window.addEventListener("hashchange", function () {
+      var name = location.hash.slice(1);
+      if (buttons.some(function (b) { return b.dataset.tab === name; })) show(name, false);
+    });
     var initial = location.hash.slice(1);
     show(buttons.some(function (b) { return b.dataset.tab === initial; }) ? initial : buttons[0].dataset.tab, false);
     return show;

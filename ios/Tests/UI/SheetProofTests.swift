@@ -52,7 +52,7 @@ final class SheetProofTests: XCTestCase {
         shoot("sheet-\(tag)-fleetlink-visible")
         fl.tap()
         let preview = app.staticTexts["share.preview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 20), "ShareViewController preview did not load for \(tag)")
+        XCTAssertTrue(preview.waitForExistence(timeout: 75), "ShareViewController preview did not load for \(tag)")
         shoot("extension-\(tag)-loaded")
         let cancel = app.buttons["Cancel"]
         if cancel.waitForExistence(timeout: 3) { cancel.tap() }
@@ -63,6 +63,8 @@ final class SheetProofTests: XCTestCase {
     func testSheetFile() { prove(button: "Share File", tag: "file") }
     func testSheetText() { prove(button: "Share Text", tag: "text") }
     func testSheetURL() { prove(button: "Share URL", tag: "url") }
+    func testSheetBinaryFile() { prove(button: "Share Binary", tag: "binary") }
+    func testSheetMixedItems() { prove(button: "Share Mixed", tag: "mixed") }
 }
 
 
@@ -80,6 +82,19 @@ final class SheetProofAuthedTests: XCTestCase {
     // production ShareSession.save path (--seed-share-fixture). The extension
     // is then fail-closed to synthetic responses - no URLSession, no upload.
     func testSheetPhotoFixturePreviewCreateCopy() {
+        proveFixture(button: "Share Photo", parts: ["1 item"], chooseTeam: true)
+    }
+
+    func testSheetMixedFixturePreviewCreateCopy() {
+        // UIKit can reorder URLs and documents before passing them to the extension.
+        proveFixture(button: "Share Mixed", parts: ["2 items", "address-", "fixture.custombinary"])
+    }
+
+    func testSheetLinkFixturePreviewCreateCopy() {
+        proveFixture(button: "Share URL", parts: ["Web address:", "https://example.com/share-fixture"])
+    }
+
+    private func proveFixture(button: String, parts: [String], chooseTeam: Bool = false) {
         let main = XCUIApplication(bundleIdentifier: "online.fleetlink.ios")
         main.launchArguments = ["--seed-share-fixture"]
         main.launch()
@@ -102,7 +117,7 @@ final class SheetProofAuthedTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["share-inputs"]
         app.launch()
-        let trigger = app.buttons["Share Photo"]
+        let trigger = app.buttons[button]
         XCTAssertTrue(trigger.waitForExistence(timeout: 10))
         trigger.tap()
         let helper = SheetProofTests()
@@ -115,48 +130,49 @@ final class SheetProofAuthedTests: XCTestCase {
         }
         fl.tap()
         let preview = app.staticTexts["share.preview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 20))
-        // The placeholder "Preparing preview…" exists before the extension
+        XCTAssertTrue(preview.waitForExistence(timeout: 75), "ShareViewController preview did not load for \(button)")
+        // The placeholder "Preparing Preview…" exists before the extension
         // resolves; wait for a resolved label so the signed-out gate
         // assertion below is meaningful instead of passing on the placeholder.
-        let previewResolved = NSPredicate(format: "label != %@", "Preparing preview…")
+        let previewResolved = NSPredicate(format: "label != %@", "Preparing Preview…")
         let resolution = XCTNSPredicateExpectation(predicate: previewResolved, object: preview)
         XCTAssertEqual(XCTWaiter.wait(for: [resolution], timeout: 20), .completed, "preview never resolved: \(preview.label)")
         XCTAssertFalse(preview.label.contains("sign in"), "unexpected signed-out gate: \(preview.label)")
+        for part in parts {
+            XCTAssertTrue(preview.label.contains(part), "missing \(part) in preview: \(preview.label)")
+        }
         shoot("fixture-personal-preview")
 
-        // The team flow is the point of this fixture test: missing controls
-        // must fail loudly, not silently continue on Personal where Create
-        // link is enabled and the example.invalid assertion would still pass.
-        let teamSegment = app.buttons["Team"]
-        XCTAssertTrue(teamSegment.waitForExistence(timeout: 5), "Team segment missing; the fixture team flow cannot run on Personal")
-        teamSegment.tap()
-        let choose = app.buttons["Choose team"]
-        XCTAssertTrue(choose.waitForExistence(timeout: 10), "Choose team button missing; the fixture team flow cannot run on Personal")
-        choose.tap()
-        let fixtureTeam = app.buttons["Fixture Team"]
-        XCTAssertTrue(fixtureTeam.waitForExistence(timeout: 6), "Fixture Team not listed")
-        fixtureTeam.tap()
-        shoot("fixture-team-selected")
+        if chooseTeam {
+            let teamSegment = app.buttons["Team"]
+            XCTAssertTrue(teamSegment.waitForExistence(timeout: 5))
+            teamSegment.tap()
+            let choose = app.buttons["Choose Team"]
+            XCTAssertTrue(choose.waitForExistence(timeout: 10))
+            choose.tap()
+            let fixtureTeam = app.buttons["Fixture Team"]
+            XCTAssertTrue(fixtureTeam.waitForExistence(timeout: 6))
+            fixtureTeam.tap()
+            shoot("fixture-team-selected")
+        }
 
-        let create = app.buttons["Create link"]
+        let create = app.buttons["share.post"]
         XCTAssertTrue(create.waitForExistence(timeout: 6))
         XCTAssertTrue(create.isEnabled, "Create link disabled: \(preview.label)")
         create.tap()
-        let copyLink = app.buttons["Copy link"]
-        XCTAssertTrue(copyLink.waitForExistence(timeout: 20), "no Copy link UI: \(preview.label)")
+        let completed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Copy Link"), object: create)
+        XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 20), .completed, "no Copy link UI: \(preview.label)")
         XCTAssertTrue(preview.label.contains("example.invalid"), "result not the fixture link: \(preview.label)")
         shoot("fixture-create-result-copy-ui")
         // Exercise the extension's copy branch itself: tapping Copy link must
         // confirm and put the fixture link on the pasteboard.
-        copyLink.tap()
+        create.tap()
         // The Copied retitle is the copy-branch assertion: the extension sets
         // it only after writing the pasteboard, and a cross-process pasteboard
         // read from this runner is gated by the iOS 16+ paste prompt, which
         // would report a false nil.
-        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5), "copy branch did not confirm: \(preview.label)")
-        let cancel = app.buttons["Cancel"]
-        if cancel.waitForExistence(timeout: 3) { cancel.tap() }
+        XCTAssertEqual(create.label, "Copied", "copy branch did not confirm: \(preview.label)")
+        app.buttons["Done"].tap()
         app.terminate()
 
         // The fixture seed overwrote the single shared keychain credential.

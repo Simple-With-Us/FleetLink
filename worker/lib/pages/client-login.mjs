@@ -16,13 +16,23 @@ export const LOGIN_JS = String.raw`
     msg.textContent = text;
   }
 
+  var signIn = document.getElementById("signin-form");
+  var signUp = document.getElementById("signup-form");
+
   if (!FL.passkeysSupported()) {
     say("This browser cannot use passkeys.  Try a current Safari, Chrome, Edge, or Firefox.", "warn");
+    [signIn, signUp].forEach(function (form) {
+      var button = form.querySelector("button[type=submit]");
+      if (button) {
+        button.disabled = true;
+        button.setAttribute("aria-describedby", "auth-msg");
+      }
+    });
   }
 
-  var signIn = document.getElementById("signin-form");
   signIn.addEventListener("submit", async function (e) {
     e.preventDefault();
+    if (!FL.passkeysSupported()) return;
     var button = signIn.querySelector("button");
     FL.busy(button, true);
     try {
@@ -38,9 +48,9 @@ export const LOGIN_JS = String.raw`
     }
   });
 
-  var signUp = document.getElementById("signup-form");
   signUp.addEventListener("submit", async function (e) {
     e.preventDefault();
+    if (!FL.passkeysSupported()) return;
     var button = signUp.querySelector("button");
     FL.busy(button, true);
     try {
@@ -58,9 +68,11 @@ export const LOGIN_JS = String.raw`
   });
 
   var invite = new URLSearchParams(location.search).get("invite");
-  if (invite && signUp.invite) {
-    signUp.invite.value = invite;
+  if (invite && signUp.invite) signUp.invite.value = invite;
+  if (invite || location.hash === "#signup") {
     document.getElementById("signup").scrollIntoView();
+    var first = document.getElementById("su-name");
+    if (first) first.focus();
   }
 })();
 `;

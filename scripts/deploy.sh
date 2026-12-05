@@ -248,10 +248,18 @@ else:
 ' <<<"$SCHEDULES"
 
 echo "Disabling workers.dev and preview URLs"
-curl --config "$WORKDIR/curl.cfg" -sS -X POST \
+SUBDOMAIN="$(curl --config "$WORKDIR/curl.cfg" -sS -X POST \
   "${API}/workers/scripts/${SCRIPT_NAME}/subdomain" \
   -H "Content-Type: application/json" \
-  --data '{"enabled":false,"previews_enabled":false}' >/dev/null || echo "workers.dev subdomain endpoint returned an error.  Confirm in the dashboard that workers.dev stays off."
+  --data '{"enabled":false,"previews_enabled":false}')"
+python3 -c '
+import json, sys
+body = json.load(sys.stdin)
+if not body.get("success"):
+    raise SystemExit("workers.dev disable failed: " + json.dumps(body.get("errors")))
+else:
+    print("workers.dev and preview URLs disabled")
+' <<<"$SUBDOMAIN"
 
 echo "Checking ${HEALTH_URL}"
 for attempt in 1 2 3 4 5 6; do

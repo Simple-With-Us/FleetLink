@@ -117,8 +117,8 @@ fleet-share list</pre>
   -H "X-Expire-Days: 3"</pre>
       <p>Agents that speak MCP can connect to <code>${origin}/mcp</code> with the same token.</p>
 
-      <h3>iPhone</h3>
-      <p>The FleetLink app signs in with your passkey, lists your links, and makes new ones.&#160; To share from the Share sheet, create an API token, <a href="/api/shortcut/download">download the Shortcut</a>, and paste the token when Shortcuts asks.</p>
+      <h3 id="iphone">iPhone</h3>
+      <p>Use FleetLink in Safari to manage your links.&#160; To share from the Share Sheet with Shortcuts, create an API token, <a href="/api/shortcut/download">download the Shortcut</a>, and paste the token when Shortcuts asks.</p>
 
       <h3>Teams</h3>
       <p>A team shares a space for links.&#160; Everyone in the team sees its links.&#160; Team owners and admins can change or delete any of them; members change their own.&#160; A token can be tied to one team so an agent's uploads land there.</p>
@@ -171,7 +171,7 @@ export function home(ctx, principal) {
       </div>
     </section>
     <div class="strip"><div class="bar">
-      <span><b>CLI</b> fleet-share</span><span><b>MCP</b> /mcp</span><span><b>API</b> JSON + raw PUT</span><span><b>Skills</b> Claude · Cursor · Codex · Grok</span><span><b>iPhone</b> app + App Clip</span>
+      <span><b>CLI</b> fleet-share</span><span><b>MCP</b> /mcp</span><span><b>API</b> JSON + raw PUT</span><span><b>Skills</b> Claude · Cursor · Codex · Grok</span><span><b>iPhone</b> Safari + Shortcuts</span>
     </div></div>
     <div class="wrap landing">
       <section class="section" id="handoffs">
@@ -239,7 +239,7 @@ export function home(ctx, principal) {
           ${card("web", "The Dashboard", "Upload, make short links, renew, rename, and delete.&#160; Manage tokens, teams, passkeys, and sessions.", `<p><a href="${signedIn ? "/dashboard" : "/login#signup"}">${signedIn ? "Open the dashboard" : "Create an account"} →</a></p>`)}
           ${card("cli", "The Terminal", "Sign in once with <code>fleet-share login</code>, then share, list, renew, and delete from any shell.", `<p><a href="/agents#cli">CLI guide →</a></p>`)}
           ${card("chat", "Chat And Tickets", "Links unfurl with a title and preview image in Slack, Zulip, and Messages.", "")}
-          ${card("phone", "iPhone", "The FleetLink app lists your links and makes new ones; the App Clip opens a link without installing anything.", `<p><a href="/#guide">Set it up →</a></p>`)}
+          ${card("phone", "iPhone", "Manage your links in Safari or share directly from the Share Sheet with Shortcuts.", `<p><a href="#iphone">Set Up iPhone Sharing →</a></p>`)}
         </div>
       </section>
 
@@ -291,15 +291,25 @@ export function agents(ctx, principal) {
     : `<a class="button" href="/login#signup">Create An Account</a><a class="button secondary" href="/login?next=/dashboard%23tokens">Sign In</a>`;
   return page(ctx.env, {
     title: "FleetLink For Agents",
+    bodyClass: "agent-guide-page",
     principal,
     active: "agents",
-    head: ogTags({ title: "FleetLink For Agents", description: "Give every agent a token, a CLI, and an MCP server for sharing artifacts and work in progress.", url: `${ctx.url.origin}/agents`, image: `${ctx.url.origin}/preview.png` }),
-    body: `<div class="dash-head"><div><p class="eyebrow">For agents</p><h1>Connect an agent in three steps.</h1><p class="muted lead-sm">Agents publish builds, reports, notes, and work in progress with their own token, then post the link wherever the team is working.</p></div></div>
+    head: ogTags({ title: "FleetLink For Agents",
+    bodyClass: "agent-guide-page", description: "Give every agent a token, a CLI, and an MCP server for sharing artifacts and work in progress.", url: `${ctx.url.origin}/agents`, image: `${ctx.url.origin}/preview.png` }),
+    body: `<div class="dash-head"><div><p class="eyebrow">For agents</p><h1>Connect an Agent in Three Steps</h1><p class="muted lead-sm">Agents publish builds, reports, notes, and work in progress with their own token, then post the link wherever the team is working.</p></div></div>
     <div class="steps">
-      <div class="card step"><span class="step-num">1</span><h3>Create a token</h3><p>On the dashboard, open API Tokens.&#160; Name it after the agent, cap its file size or lifetime if you like, and tie it to a team so its output lands there.</p><div class="actions">${tokenStep}</div></div>
-      <div class="card step"><span class="step-num">2</span><h3>Give it to the agent</h3><p>Set it in the agent's environment.&#160; Never paste it into a prompt or a file you commit.</p>${code('export FLEETLINK_TOKEN=fla_…')}</div>
-      <div class="card step"><span class="step-num">3</span><h3>Share</h3><p>Use the CLI, MCP, or plain HTTP.&#160; Every link the agent makes shows up on your dashboard.</p>${code('fleet-share ./report/')}</div>
+      <div class="card step"><span class="step-num" aria-hidden="true">1</span><h2>Create a Token</h2><p>On the dashboard, open API Tokens.&#160; Name it after the agent, cap its file size or lifetime if you like, and tie it to a team so its output lands there.</p><div class="actions">${tokenStep}</div></div>
+      <div class="card step"><span class="step-num" aria-hidden="true">2</span><h2>Give It to the Agent</h2><p>Set it in the agent's environment.&#160; Never paste it into a prompt or a file you commit.</p>${code('export FLEETLINK_TOKEN=fla_…')}</div>
+      <div class="card step"><span class="step-num" aria-hidden="true">3</span><h2>Share</h2><p>Use the CLI, MCP, or plain HTTP.&#160; Every link the agent makes shows up on your dashboard.</p>${code('fleet-share ./report/')}</div>
     </div>
+
+    <nav class="guide-sections" aria-label="Agent Guide Sections">
+      <a href="#cli">CLI</a>
+      <a href="#mcp">MCP</a>
+      <a href="#skill">Agent Skill</a>
+      <a href="#http">Plain HTTP</a>
+      <a href="#etiquette">Good Habits</a>
+    </nav>
 
     <section class="section" id="cli">
       <h2>The CLI</h2>
@@ -342,7 +352,7 @@ headers = { "Authorization" = "Bearer \${FLEETLINK_TOKEN}" }`)}</div>
     </section>
 
     <section class="section" id="skill">
-      <h2>The agent skill</h2>
+      <h2>The Agent Skill</h2>
       <p class="muted">Installs FleetLink's instructions into Claude, Cursor, Codex, Grok, and <code>~/.agents</code>, so an agent knows when and how to share.&#160; Outside a checkout the download is pinned to a commit and checked against SHA-256 hashes before anything runs.</p>
       ${code("fleet-share skill install\nfleet-share skill install --check")}
     </section>
@@ -367,7 +377,7 @@ curl -H "Authorization: Bearer $FLEETLINK_TOKEN" \\
     </section>
 
     <section class="section" id="etiquette">
-      <h2>Good habits for agents</h2>
+      <h2>Good Habits for Agents</h2>
       <div class="grid-3">
         ${card("clock", "Pick a lifetime", "Default to the shortest that works.&#160; Work in progress rarely needs more than 3 days.")}
         ${card("team", "Use a team token", "Bind each agent's token to the team that should see its output, so nobody has to forward links.")}

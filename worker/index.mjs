@@ -41,7 +41,14 @@ router.on("GET", "/api/shortcut/download", () => shortcutResponse());
 
 const SUBDOMAIN_EXCEPTIONS = new Set(["www", "api", "admin", "portal"]);
 
-async function health(env) {
+// A healthy answer is reused for a few seconds per isolate, and concurrent
+// checks share one probe, so a health-check loop costs no storage listing
+// per hit.  Only success is cached:  a failure is always re-probed, and the
+// schema can never report stale past the short window.
+const HEALTH_CACHE_MS = 5_000;
+const healthCache = new WeakMap();
+
+async function probeHealth(env) {
   let storage = false;
   let db = false;
   let schema = null;
@@ -60,7 +67,29 @@ async function health(env) {
   const headers = {};
   const release = workerRelease(env);
   if (release) headers["x-fleet-release"] = release;
-  return json({ ok: storage && db, storage: storage ? "ok" : "error", db: db ? "ok" : "error", schema }, storage && db ? 200 : 503, headers);
+  const ok = storage && db;
+  return { ok, status: ok ? 200 : 503, headers, body: { ok, storage: storage ? "ok" : "error", db: db ? "ok" : "error", schema } };
+}
+
+async function health(env) {
+  let key = null;
+  try { key = env.DB; } catch { key = null; }
+  if (!key) {
+    const result = await probeHealth(env);
+    return json(result.body, result.status, result.headers);
+  }
+  const hit = healthCache.get(key);
+  if (hit?.body && Date.now() - hit.at < HEALTH_CACHE_MS) return json(hit.body, 200, hit.headers);
+  if (!hit?.pending) {
+    const pending = probeHealth(env).then((result) => {
+      if (result.ok) healthCache.set(key, { at: Date.now(), body: result.body, headers: result.headers });
+      else healthCache.delete(key);
+      return result;
+    });
+    healthCache.set(key, { ...(hit || {}), pending });
+  }
+  const result = await healthCache.get(key).pending;
+  return json(result.body, result.status, result.headers);
 }
 
 function shareHostMatch(hostname, hosts) {
@@ -150,6 +179,16 @@ function floodCheck(request, path, subdomain, settings) {
     limit = settings.rate_auth_per_ip_minute;
   } else if (!subdomain && path.startsWith("/api/")) {
     return null;
+  } else if (method === "POST") {
+    // The password unlock form posts to /<slug>, or to / on <slug>.<host>.
+    // Guesses draw on the auth allowance, counted per client and share so
+    // one locked share under attack does not spend another share's budget.
+    const segments = path.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+    if ((subdomain ? segments.length === 0 : segments.length === 1) && segments[0] !== "logout") {
+      kind = `unlock:${(subdomain || segments[0] || "").toLowerCase()}`;
+      limit = settings.rate_auth_per_ip_minute;
+    }
+    if (!kind) return null;
   } else if (method === "GET" || method === "HEAD") {
     kind = "download";
     limit = settings.rate_download_per_ip_minute;
@@ -174,9 +213,9 @@ export async function handleRequest(request, env, exec, deps = {}) {
   if (path === "/.well-known/oauth-protected-resource" || path === "/.well-known/oauth-protected-resource/") return handleOAuthProtectedResource(request);
   if (path === "/.well-known/apple-app-site-association" || path === "/apple-app-site-association") return aasaResponse(env);
   if (path.startsWith("/assets/media/")) return (await siteMedia(request, env, path.slice("/assets/media/".length))) || text("Not found.\n", 404);
-  if (path.startsWith("/assets/")) return serveAsset(path.slice("/assets/".length)) || text("Not found.\n", 404);
+  if (path.startsWith("/assets/")) return serveAsset(path.slice("/assets/".length), url) || text("Not found.\n", 404);
   if (path === "/favicon.ico" || path === "/apple-touch-icon.png" || path === "/apple-touch-icon-precomposed.png") {
-    return serveAsset(path === "/favicon.ico" ? "favicon.ico" : "apple-touch-icon.png");
+    return serveAsset(path === "/favicon.ico" ? "favicon.ico" : "apple-touch-icon.png", url);
   }
   if (request.headers.get("x-fleet-auth")) {
     return json({ error: "The X-Fleet-Auth header is retired.  Send an API token as Authorization: Bearer fla_…." }, 401);
@@ -255,7 +294,7 @@ export async function handleRequest(request, env, exec, deps = {}) {
       if (!(err instanceof HttpError)) throw err;
       return text(`${err.message}\n`, err.status, { "Retry-After": "3600" });
     }
-    const served = await serveShare(request, env, exec, { slug, rest, url, origin: shareOrigin, settings });
+    const served = await serveShare(request, env, exec, { slug, rest, url, origin: shareOrigin, settings, subdomain: Boolean(subdomain) });
     return served || notFoundPage(env, request);
   }
   if (method === "POST" && !rest) return handleUnlock(request, env, slug, url);

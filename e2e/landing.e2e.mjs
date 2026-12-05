@@ -125,3 +125,41 @@ test('standalone browser icon pixels stay correct independent of container encod
   }
  } finally {await browser.close();}
 });
+
+test('public help links and keyboard skip navigation clear the sticky header', async () => {
+  const env = await makeEnv();
+  const browser = await chromium.launch();
+  const server = await serve(env);
+  try {
+    for (const width of [320, 1280]) {
+      const page = await browser.newPage({ viewport: { width, height: 850 }, reducedMotion: 'reduce' });
+      await page.goto(server.url);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Skip To Content');
+      assert.ok(await page.locator('.skip').evaluate(link => {
+        const bounds = link.getBoundingClientRect();
+        return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === link;
+      }), 'the focused skip link appears above the header');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'main');
+
+      await page.getByRole('link', { name: 'Set Up iPhone Sharing' }).click();
+      await page.waitForFunction(() => location.hash === '#iphone');
+      assert.equal(await page.locator('#iphone').textContent(), 'iPhone');
+
+      await page.goto(new URL('/agents', server.url).href);
+      const guide = page.getByRole('navigation', { name: 'Agent Guide Sections' });
+      await guide.getByRole('link', { name: 'MCP' }).click();
+      await page.waitForFunction(() => {
+        const heading = document.querySelector('#mcp h2');
+        const header = document.querySelector('header');
+        return location.hash === '#mcp' && heading.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+      });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
