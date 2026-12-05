@@ -157,7 +157,7 @@ test("people sign up, share, manage tokens and teams, and admins manage people, 
     assert.deepEqual(await page.locator("#share-rows .slug-a").allTextContents(), ["ada-notes"]);
     assert.match(await page.locator("#share-rows time").filter({ hasText: "Posted" }).getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}T/);
     await page.fill("#share-q", "example.com/docs");
-    await page.press("#share-q", "Enter");
+    await page.locator("#share-scope").dispatchEvent("change");
     await page.waitForSelector("#share-summary:has-text('Showing 1 share (')");
     await page.locator("#share-rows .slug-a").filter({ hasText: "ada-link" }).waitFor();
     await page.fill("#share-q", "missing fixture");

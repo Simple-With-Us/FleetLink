@@ -79,6 +79,7 @@ public final class SessionManager: ObservableObject {
     /// Accept a `fl_session` value captured from the web sign-in cookie store.
     public func adoptSessionCookie(rawValue: String) {
         sessionGeneration += 1
+        isCheckingSession = false
         Keychain.set("\(Self.sessionCookieName)=\(rawValue)", account: Self.sessionCookieAccount)
         lastError = nil
     }
@@ -94,6 +95,7 @@ public final class SessionManager: ObservableObject {
 
     public func adoptBearerToken(_ token: String) {
         sessionGeneration += 1
+        isCheckingSession = false
         Keychain.set(token, account: Self.passkeyBearerAccount)
         syncShareSession()
         lastError = nil
@@ -111,6 +113,7 @@ public final class SessionManager: ObservableObject {
         sessionGeneration += 1
         let generation = sessionGeneration
         guard let token = passkeyBearer else {
+            isCheckingSession = false
             user = nil
             return false
         }
@@ -176,10 +179,17 @@ public final class SessionManager: ObservableObject {
     /// the network call fails we still clear the local session, because the app
     /// must not stay signed in after the user asked to leave.
     public func signOut() async {
-        // Fence first, so a refresh already in flight cannot publish its user
-        // while the logout call below is still running.
+        let token = passkeyBearer
+        // Remove the local session before awaiting revocation so a refresh
+        // cannot start again with the old token.
         sessionGeneration += 1
-        if let token = passkeyBearer {
+        isCheckingSession = false
+        clearBearerToken()
+        clearSessionCookie()
+        user = nil
+        usage = nil
+        lastError = nil
+        if let token {
             var request = URLRequest(url: Self.accountOrigin.appending(path: "api/auth/logout"))
             request.httpMethod = "POST"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -187,11 +197,6 @@ public final class SessionManager: ObservableObject {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             try? await URLSession.shared.data(for: request)
         }
-        clearBearerToken()
-        clearSessionCookie()
-        user = nil
-        usage = nil
-        lastError = nil
     }
 }
 

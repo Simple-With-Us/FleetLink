@@ -3,7 +3,7 @@ export const DASHBOARD_JS = String.raw`
 (function () {
   "use strict";
   var FL = window.FL, h = FL.h;
-  var state = { me: null, teams: [], next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", query: "", selected: new Set(), traffic: new Map() };
+  var state = { me: null, teams: [], next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", loadedQuery: "", selected: new Set(), traffic: new Map() };
   var root = document.getElementById("dashboard");
   if (!root) return;
   var isAdmin = root.dataset.admin === "1";
@@ -481,9 +481,11 @@ export const DASHBOARD_JS = String.raw`
           var statA = state.traffic.get(a.slug), statB = state.traffic.get(b.slug);
           res = ((statA && statA[state.sortKey]) || 0) - ((statB && statB[state.sortKey]) || 0);
         } else if (state.sortKey === "expires") {
-          if (a.expires_at === null) return b.expires_at === null ? 0 : 1;
-          if (b.expires_at === null) return -1;
-          res = Date.parse(a.expires_at) - Date.parse(b.expires_at);
+          if (a.expires_at == null || b.expires_at == null) {
+            res = Number(a.expires_at == null) - Number(b.expires_at == null);
+          } else {
+            res = Date.parse(a.expires_at) - Date.parse(b.expires_at);
+          }
         }
         return state.sortDir === "desc" ? -res : res;
       });
@@ -519,7 +521,7 @@ export const DASHBOARD_JS = String.raw`
     empty.hidden = shareLoading || shareFailed || list.length > 0;
     empty.textContent = state.filterChip !== "all"
       ? state.next ? "None of the loaded shares match this filter.\u00a0 Load more to check the next page." : "No shares match this filter."
-      : state.query ? "No shares match your search."
+      : state.loadedQuery ? "No shares match your search."
       : state.shareScope === "mine" ? "You have no active shares.\u00a0 Use New Share to make a link."
       : "No active shares in this scope.";
     syncSelectAll();
@@ -568,13 +570,15 @@ export const DASHBOARD_JS = String.raw`
   var shareSeq = 0, shareLoading = false, shareFailed = false, retryAppend = false;
   async function loadShares(append) {
     var scope = document.getElementById("share-scope").value || "mine";
+    var query = document.getElementById("share-q").value.trim();
+    var changed = state.shareScope !== scope || state.loadedQuery !== query;
+    if (changed) append = false;
     if (append && (shareLoading || !state.next)) return;
     var seq = ++shareSeq;
-    var changed = state.shareScope !== scope || state.loadedQuery !== state.query;
     var params = new URLSearchParams();
     if (scope.indexOf("team:") === 0) { params.set("scope", "team"); params.set("team_id", scope.slice(5)); }
     else params.set("scope", scope);
-    if (state.query) params.set("q", state.query);
+    if (query) params.set("q", query);
     if (append) params.set("before", state.next);
 
     var more = document.getElementById("share-more");
@@ -600,7 +604,7 @@ export const DASHBOARD_JS = String.raw`
       state.allShares = append ? state.allShares.concat(data.shares) : data.shares;
       state.next = data.next;
       state.shareScope = scope;
-      state.loadedQuery = state.query;
+      state.loadedQuery = query;
       more.hidden = !data.next;
       if (!append) loadTraffic(scope).catch(function () {});
     } catch (err) {
@@ -1078,7 +1082,7 @@ export const DASHBOARD_JS = String.raw`
 
   // Wire up
   document.getElementById("share-scope").addEventListener("change", function () { loadShares(false).catch(FL.fail); loadAnalytics().catch(FL.fail); });
-  document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); state.query = document.getElementById("share-q").value.trim(); loadShares(false); });
+  document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); loadShares(false); });
   document.getElementById("share-retry").addEventListener("click", function () { loadShares(retryAppend); });
   document.getElementById("share-more").addEventListener("click", function () { loadShares(true).catch(FL.fail); });
   document.getElementById("new-files").addEventListener("submit", uploadFiles);
