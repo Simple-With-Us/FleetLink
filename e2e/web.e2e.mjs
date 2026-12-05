@@ -181,8 +181,14 @@ test("people sign up, share, manage tokens and teams, and admins manage people, 
     const actionMenu = page.locator("summary[aria-label='Actions for ada-link']");
     await actionMenu.focus();
     await actionMenu.press("Enter");
-    await page.getByRole("button", { name: "Copy", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Copy", exact: true }).press("Escape");
+    const copyAction = mobileShare.getByRole("button", { name: "Copy", exact: true });
+    await copyAction.waitFor();
+    await copyAction.focus();
+    await page.evaluate(() => new Promise((resolve) => {
+      window.addEventListener("scroll", resolve, { once: true });
+      window.scrollBy(0, window.scrollY > 0 ? -1 : 1);
+    }));
+    await copyAction.press("Escape");
     assert.equal(await actionMenu.evaluate((menu) => menu === document.activeElement && !menu.parentElement.open), true);
     await actionMenu.blur();
     await page.evaluate(() => window.scrollTo(0, 0));

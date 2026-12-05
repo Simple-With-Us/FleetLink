@@ -2,12 +2,11 @@ name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
 
-# Same event-scoped shape as Clutch ci.yml (C-123 / #262).  A pull_request run
-# keys on head_ref so a newer push to that branch cancels the older one.  Every
-# other event shares main, and cancel-in-progress stays off there, so a pull
-# request cannot cancel a run already on main.
+# Pull requests cancel superseded runs for their own branch. Main runs finish
+# independently so deployment can observe their results.
 concurrency:
   group: ci-fleetlink-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

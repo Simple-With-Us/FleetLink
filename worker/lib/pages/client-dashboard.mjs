@@ -1473,7 +1473,7 @@ export const DASHBOARD_JS = String.raw`
     }
     document.querySelectorAll("details.rowmenu[open]").forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
   });
-  document.getElementById("share-rows").addEventListener("keydown", function (e) {
+  document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     var menu = e.target.closest("details.rowmenu[open]");
     if (!menu) return;
@@ -1483,19 +1483,17 @@ export const DASHBOARD_JS = String.raw`
   });
   // An open row menu sits inside the table's horizontal scroll box, which
   // clips it, so while it is open it is positioned against the viewport.
-  document.addEventListener("toggle", function (e) {
-    var d = e.target;
-    if (!d.matches || !d.matches("details.rowmenu")) return;
-    var actions = d.querySelector(".actions");
-    var summary = d.querySelector("summary");
+  function positionRowMenu(menu) {
+    var actions = menu.querySelector(".actions");
+    var summary = menu.querySelector("summary");
     if (!actions || !summary) return;
-    if (d.open) {
+    if (menu.open) {
+      actions.style.position = "fixed";
       var r = summary.getBoundingClientRect();
       var w = actions.offsetWidth, hgt = actions.offsetHeight;
       var top = r.bottom + 4;
       if (top + hgt > window.innerHeight - 8 && r.top - hgt - 4 > 8) top = r.top - hgt - 4;
       var left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
-      actions.style.position = "fixed";
       actions.style.top = top + "px";
       actions.style.left = left + "px";
       actions.style.right = "auto";
@@ -1505,9 +1503,13 @@ export const DASHBOARD_JS = String.raw`
       actions.style.left = "";
       actions.style.right = "";
     }
+  }
+  document.addEventListener("toggle", function (e) {
+    if (e.target.matches && e.target.matches("details.rowmenu")) positionRowMenu(e.target);
   }, true);
+  // Tabbing to a menu action can scroll its table or the page.
   window.addEventListener("scroll", function () {
-    document.querySelectorAll("details.rowmenu[open]").forEach(function (d) { d.open = false; });
+    document.querySelectorAll("details.rowmenu[open]").forEach(positionRowMenu);
   }, true);
   loadMe().then(loadTeams).catch(FL.fail).then(function () { return loadShares(false); }).catch(FL.fail);
   void show;
