@@ -9,7 +9,9 @@ final class ArtifactLoadingTests: XCTestCase {
         let allowed = [
             "https://fleetlink.online/abc/file.txt",
             "https://fleetlink.app/abc",
-            "https://FLEETLINK.ONLINE/abc?x=1"
+            "https://FLEETLINK.ONLINE/abc?x=1",
+            "https://brief.fleetlink.online/file.txt",
+            "https://brief.fleetlink.app/"
         ]
         for value in allowed {
             XCTAssertTrue(
@@ -25,7 +27,8 @@ final class ArtifactLoadingTests: XCTestCase {
             "http://fleetlink.online/abc/file.txt",
             "https://fleetlink.online.attacker.invalid/abc",
             "https://attacker.invalid/fleetlink.online",
-            "https://sub.fleetlink.online/abc",
+            "https://api.fleetlink.online/abc",
+            "https://extra.brief.fleetlink.online/abc",
             "https://fleetlink.app.evil.test/abc",
             "https://fleetlink.online:444/abc",
             "https://user@fleetlink.online/abc"

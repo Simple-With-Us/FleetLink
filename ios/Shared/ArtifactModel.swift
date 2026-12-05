@@ -132,10 +132,20 @@ enum FleetLinkArtifactURL {
     static func isFirstPartyHTTPS(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil, url.port == nil,
               let host = url.host?.lowercased() else { return false }
-        return ShareSession.allowedOrigin("https://" + host) != nil
+        return ShareSession.allowedOrigin("https://" + host) != nil || isShareSubdomain(host)
     }
 
     static func isClipShare(_ url: URL) -> Bool {
-        isFirstPartyHTTPS(url) && url.pathComponents.contains { $0 != "/" && !$0.isEmpty }
+        guard isFirstPartyHTTPS(url), let host = url.host?.lowercased() else { return false }
+        return isShareSubdomain(host) || url.pathComponents.contains { $0 != "/" && !$0.isEmpty }
+    }
+
+    private static func isShareSubdomain(_ host: String) -> Bool {
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count == 3,
+              ShareSession.allowedOrigin("https://" + labels.dropFirst().joined(separator: ".")) != nil,
+              let slug = labels.first,
+              !["www", "api", "admin", "portal"].contains(slug) else { return false }
+        return slug.range(of: #"^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9_])?$"#, options: .regularExpression) != nil
     }
 }

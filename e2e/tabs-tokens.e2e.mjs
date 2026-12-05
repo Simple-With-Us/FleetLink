@@ -109,6 +109,13 @@ test("dashboard tabs follow the keyboard and the hash, and cancelling token crea
     state = await tabState(page);
     assert.equal(state.selected, "account");
     assert.equal(state.hash, "#account");
+    await page.goto("/dashboard");
+    await page.waitForSelector("#panel-shares:not([hidden])");
+    await page.click("a.who");
+    await page.waitForSelector("#panel-account:not([hidden])");
+    await page.goBack();
+    await page.waitForSelector("#panel-shares:not([hidden])");
+    assert.equal((await tabState(page)).hash, "");
 
     // Cancelling bot token creation at either prompt mints nothing.  A
     // completed run afterwards proves the button still works, so the

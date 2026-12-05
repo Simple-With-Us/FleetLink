@@ -262,9 +262,7 @@ public final class ArtifactLoader: ObservableObject {
     }
 }
 
-/// Decides whether a fetch may carry the share password.  Only the two
-/// FleetLink hosts over HTTPS qualify, so a listing that names files on
-/// another host never receives the secret.
+/// Limits share passwords to the two FleetLink HTTPS origins and their share subdomains.
 enum PasswordHeaderPolicy {
     static func shouldAttachPassword(to url: URL, password: String?) -> Bool {
         guard let password, !password.isEmpty else { return false }

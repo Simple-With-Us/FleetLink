@@ -798,9 +798,10 @@ export async function listShares(env, principal, { scope = "mine", team_id: team
   }
   const term = String(q || "").trim().toLowerCase().slice(0, 100);
   if (term) {
-    clauses.push("(s.slug LIKE ? ESCAPE '\\' OR LOWER(COALESCE(s.title, '')) LIKE ? ESCAPE '\\')");
+    const fields = ["s.slug", "s.title", "s.target_url", "u.display_name", "t.name"];
+    clauses.push(`(${fields.map((field) => `LOWER(COALESCE(${field}, '')) LIKE ? ESCAPE '\\'`).join(" OR ")})`);
     const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    args.push(like, like);
+    args.push(...fields.map(() => like));
   }
   if (before) {
     const [created, id] = String(before).split(":");

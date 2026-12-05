@@ -62,7 +62,7 @@ function login(ctx, principal, settings) {
 }
 
 function table(id, headers) {
-  return `<div class="table-wrap"><table><thead><tr>${headers.map(([label, cls, sortKey]) => `<th scope="col"${cls ? ` class="${cls}"` : ""}${sortKey ? ` data-sort="${sortKey}"` : ""}>${sortKey ? `<button type="button" class="sort-button">${label}</button>` : label}</th>`).join("")}</tr></thead><tbody id="${id}"></tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr>${headers.map(([label, cls, sortKey]) => `<th scope="col"${cls ? ` class="${cls}"` : ""}${sortKey ? ` data-sort="${sortKey}"` : ""}>${sortKey ? `<button type="button" class="sort-button">${label}<span class="sort-indicator" aria-hidden="true">↕</span></button>` : label}</th>`).join("")}</tr></thead><tbody id="${id}"></tbody></table></div>`;
 }
 
 function dashboard(ctx, principal) {
@@ -108,7 +108,7 @@ function dashboard(ctx, principal) {
         <div class="share-controls">
         <form id="share-search">
           <div class="scope"><label for="share-scope">Show</label><select id="share-scope"><option value="mine">My Shares</option></select></div>
-          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" maxlength="100" placeholder="Name or title"></div>
+          <div class="grow"><label for="share-q">Search</label><input id="share-q" type="search" maxlength="100" placeholder="Name, link, owner, or team"></div>
           <div class="end"><button type="submit" class="secondary">Search</button></div>
         </form>
         <div class="chip-row" id="share-chips">

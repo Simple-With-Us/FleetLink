@@ -170,9 +170,8 @@ th.sortable:hover { color: var(--brand); }
 .mobile-expiry { display: none; }
 th.sortable .sort-button { all: unset; cursor: pointer; }
 th.sortable .sort-button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-th.sortable::after { content: " ↕"; opacity: 0.35; font-size: 0.85em; }
-th.sortable.sort-asc::after { content: " ▲"; opacity: 1; color: var(--brand); }
-th.sortable.sort-desc::after { content: " ▼"; opacity: 1; color: var(--brand); }
+.sort-button .sort-indicator { margin-inline-start: 0.18em; opacity: 0.35; font-size: 0.85em; }
+.sort-asc .sort-indicator, .sort-desc .sort-indicator { opacity: 1; color: var(--brand); }
 .chip-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.5rem 0; }
 .chip { font-size: 0.92rem; font-weight: 600; padding: 0.35rem 0.9rem; border-radius: 999px; background: #eef2f7; color: var(--ink); border: 1px solid transparent; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center; transition: background 0.15s, color 0.15s; }
 .chip:hover { background: #e0e7f1; }

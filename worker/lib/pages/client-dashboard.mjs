@@ -491,9 +491,12 @@ export const DASHBOARD_JS = String.raw`
 
     document.querySelectorAll("#panel-shares th[data-sort]").forEach(function (th) {
       var k = th.dataset.sort;
+      var indicator = th.querySelector(".sort-indicator");
+      indicator.textContent = "↕";
       th.classList.remove("sort-asc", "sort-desc");
       th.removeAttribute("aria-sort");
       if (k === state.sortKey) {
+        indicator.textContent = state.sortDir === "desc" ? "▼" : "▲";
         th.setAttribute("aria-sort", state.sortDir === "desc" ? "descending" : "ascending");
         th.classList.add(state.sortDir === "desc" ? "sort-desc" : "sort-asc");
       }

@@ -41,7 +41,7 @@ DEFAULT_DOMAIN = "https://fleetlink.online"
 # download that does not match is deleted and never run.  The git SHA names a
 # commit that already published those bytes; it is an ancestor of the commit
 # that records it, because a commit cannot contain its own id.
-FLEETLINK_PINNED_GIT_SHA_DEFAULT = '76eadc65482246a55206686a22a3bdd430f58c8d'
+FLEETLINK_PINNED_GIT_SHA_DEFAULT = '951d5ecfbfaf0375798a38ea6ee0ebd8a150f481'
 FLEETLINK_INSTALLER_SHA256_DEFAULT = 'e8bf443e751ad50c5dd795c2348cdda28752afda9d9d42d55dd60deb5094d6ce'
 FLEETLINK_SKILL_MD_SHA256_DEFAULT = 'f1bdd822301a53a1afc5aae0669e49ca298702028d5c4a5237776539df801e83'
 
@@ -649,6 +649,8 @@ class Api:
             raise CliError("{} (HTTP {})".format(message, err.code))
         except urllib.error.URLError as err:
             raise CliError("Could not reach {}: {}".format(self.base, err.reason))
+        except TimeoutError:
+            raise CliError("FleetLink request timed out.")
 
     def get(self, path):
         return self.request("GET", path)

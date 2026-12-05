@@ -181,11 +181,11 @@ function floodCheck(request, path, subdomain, settings) {
     return null;
   } else if (method === "POST") {
     // The password unlock form posts to /<slug>, or to / on <slug>.<host>.
-    // Guesses draw on the auth allowance, counted per client and share so
-    // one locked share under attack does not spend another share's budget.
+    // All unlock paths draw on one allowance per client, with their own budget
+    // apart from sign-in. The requested slug may not correspond to a share.
     const segments = path.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
     if ((subdomain ? segments.length === 0 : segments.length === 1) && segments[0] !== "logout") {
-      kind = `unlock:${(subdomain || segments[0] || "").toLowerCase()}`;
+      kind = "unlock";
       limit = settings.rate_auth_per_ip_minute;
     }
     if (!kind) return null;

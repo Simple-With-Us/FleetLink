@@ -321,12 +321,12 @@ export const APP_JS = String.raw`
     });
     // A same-page link such as /dashboard#account only changes the hash,
     // so re-show instead of waiting for a fresh load.
-    window.addEventListener("hashchange", function () {
+    function showHash() {
       var name = location.hash.slice(1);
-      if (buttons.some(function (b) { return b.dataset.tab === name; })) show(name, false);
-    });
-    var initial = location.hash.slice(1);
-    show(buttons.some(function (b) { return b.dataset.tab === initial; }) ? initial : buttons[0].dataset.tab, false);
+      show(buttons.some(function (b) { return b.dataset.tab === name; }) ? name : buttons[0].dataset.tab, false);
+    }
+    window.addEventListener("hashchange", showHash);
+    showHash();
     return show;
   };
 })();

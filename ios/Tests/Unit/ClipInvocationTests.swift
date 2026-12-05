@@ -5,7 +5,9 @@ final class ClipInvocationTests: XCTestCase {
     func testAcceptsHTTPSShareLinksOnBothHosts() throws {
         for address in [
             "https://fleetlink.online/brief",
-            "https://FLEETLINK.APP/brief/notes%20and%20plans.md?raw=1#summary"
+            "https://FLEETLINK.APP/brief/notes%20and%20plans.md?raw=1#summary",
+            "https://brief.fleetlink.online/",
+            "https://brief.fleetlink.app/notes.md"
         ] {
             let url = try XCTUnwrap(URL(string: address))
             XCTAssertTrue(FleetLinkArtifactURL.isClipShare(url), address)
@@ -18,6 +20,8 @@ final class ClipInvocationTests: XCTestCase {
             "https://fleetlink.app/#iphone",
             "http://fleetlink.online/brief",
             "https://fleetlink.online.example.com/brief",
+            "https://api.fleetlink.online/",
+            "https://other.brief.fleetlink.online/",
             "https://example.com/fleetlink.app/brief",
             "https://fleetlink.app:443/brief",
             "https://user@fleetlink.app/brief",

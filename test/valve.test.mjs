@@ -135,7 +135,7 @@ test("per-client rate limits answer 429 with Retry-After on downloads and auth",
   assert.notEqual(auth[7], 429);
 });
 
-test("share password guesses draw on the auth allowance, per client and share", async () => {
+test("share password guesses share an allowance across slugs for each client", async () => {
   // The allowance stays above the harness's own sign-up traffic; guesses use their own bucket.
   const { env, admin } = await setup({ RATE_AUTH_PER_IP_MINUTE: "8" });
   await put(env, admin, "/guess-me/a.txt", "secret", { "x-fleet-password": "hunter2" });
@@ -148,8 +148,8 @@ test("share password guesses draw on the auth allowance, per client and share", 
   const codes = [];
   for (let i = 0; i < 9; i++) codes.push((await guess("guess-me", "nope", "203.0.113.20")).status);
   assert.deepEqual(codes, [200, 200, 200, 200, 200, 200, 200, 200, 429]);
-  // Another share keeps its own budget, and the right password still opens from a fresh client.
-  assert.equal((await guess("other-lock", "nope", "203.0.113.20")).status, 200);
+  assert.equal((await guess("other-lock", "nope", "203.0.113.20")).status, 429);
+  assert.equal((await guess("unknown-share", "nope", "203.0.113.20")).status, 429);
   assert.equal((await guess("guess-me", "hunter2", "203.0.113.21")).status, 303);
 });
 
