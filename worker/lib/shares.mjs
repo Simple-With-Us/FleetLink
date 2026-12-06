@@ -312,6 +312,9 @@ async function reclaimExpired(env, slug) {
  * racing for one name cannot both win.
  */
 export async function createShare(env, principal, input) {
+  // Every creation path funnels through here, so an unknown access level is
+  // refused once, centrally, instead of silently landing as edit.
+  if (input.team_access != null && !TEAM_ACCESS.includes(input.team_access)) throw badRequest("team_access is view or edit.");
   const kind = input.kind === "link" || input.url || input.target_url ? "link" : "files";
   if (kind === "link") requireLinksAllowed(principal);
   const ts = now();
@@ -795,9 +798,10 @@ export async function listShares(env, principal, { scope = "mine", team_id: team
   }
   const term = String(q || "").trim().toLowerCase().slice(0, 100);
   if (term) {
-    clauses.push("(s.slug LIKE ? ESCAPE '\\' OR LOWER(COALESCE(s.title, '')) LIKE ? ESCAPE '\\')");
+    const fields = ["s.slug", "s.title", "s.target_url", "u.display_name", "t.name"];
+    clauses.push(`(${fields.map((field) => `LOWER(COALESCE(${field}, '')) LIKE ? ESCAPE '\\'`).join(" OR ")})`);
     const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    args.push(like, like);
+    args.push(...fields.map(() => like));
   }
   if (before) {
     const [created, id] = String(before).split(":");

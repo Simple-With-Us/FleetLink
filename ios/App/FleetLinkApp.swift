@@ -11,7 +11,9 @@ struct FleetLinkApp: App {
     @StateObject private var loader = ArtifactLoader()
     @StateObject private var portalManager = PortalManager()
     @StateObject private var session = SessionManager()
-    @State private var inputURLString = "https://fleetlink.online"
+    @State private var inputURLString = ""
+    @State private var linkInputError = false
+    @FocusState private var isLinkFieldFocused: Bool
     @State private var selectedTab = 0
     @State private var creationID = UUID()
     // Set only in the DEBUG+FLEETLINK_SHARE_FIXTURE seed path, where the
@@ -30,8 +32,11 @@ struct FleetLinkApp: App {
             }
             #else
             TabView(selection: $selectedTab) {
-                // Tab 0: Portal & Analytics
-                PortalView(portalManager: portalManager) { targetURL in
+                PortalView(
+                    portalManager: portalManager,
+                    onOpenSettings: { selectedTab = 3 },
+                    onCreateLink: { selectedTab = 1 }
+                ) { targetURL in
                     inputURLString = targetURL.absoluteString
                     selectedTab = 2
                     Task {
@@ -57,37 +62,14 @@ struct FleetLinkApp: App {
                 }
                 .id(creationID)
                 .tabItem {
-                    Label("New link", systemImage: "plus.circle.fill")
+                    Label("New Link", systemImage: "plus.circle.fill")
                 }
                 .tag(1)
 
                 // Tab 2: View
                 NavigationStack {
                     VStack(spacing: 0) {
-                        // Quick input bar
-                        HStack(spacing: 8) {
-                            Image(systemName: "link")
-                                .foregroundColor(.secondary)
-                            TextField("Paste a fleetlink.online link", text: $inputURLString)
-                                .textFieldStyle(.plain)
-                                .font(.body)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                                .accessibilityLabel("Link address")
-                            Button("Open") {
-                                if let url = URL(string: inputURLString.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                                    Task { await loader.load(url: url) }
-                                }
-                            }
-                            .font(.caption.bold())
-                            .buttonStyle(.borderedProminent)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color(UIColor.secondarySystemGroupedBackground))
-                        .cornerRadius(10)
-                        .padding([.horizontal, .top])
-
+                        linkInput
                         Divider()
                             .padding(.top, 8)
 
@@ -162,5 +144,66 @@ struct FleetLinkApp: App {
             }
             #endif
         }
+    }
+
+    private var linkInput: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    linkAddressField
+                        .frame(minWidth: 150)
+                    openLinkButton
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    linkAddressField
+                    openLinkButton
+                }
+            }
+            if linkInputError {
+                Text("Enter a complete web address that starts with https:// or http://.")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .padding([.horizontal, .top])
+    }
+
+    private var linkAddressField: some View {
+        TextField("FleetLink Address", text: $inputURLString)
+            .textContentType(.URL)
+            .keyboardType(.URL)
+            .submitLabel(.go)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($isLinkFieldFocused)
+            .onSubmit(openEnteredLink)
+            .onChange(of: inputURLString) { _, _ in linkInputError = false }
+            .frame(minHeight: 44)
+    }
+
+    private var openLinkButton: some View {
+        Button(action: openEnteredLink) {
+            Text("Open")
+                .frame(minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(inputURLString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private func openEnteredLink() {
+        let address = inputURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: address),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              url.host != nil else {
+            linkInputError = true
+            return
+        }
+        linkInputError = false
+        isLinkFieldFocused = false
+        Task { await loader.load(url: url) }
     }
 }

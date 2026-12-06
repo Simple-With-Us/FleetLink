@@ -272,24 +272,24 @@ function listChildren(files, dir) {
   return { folders: [...folders.values()].sort((a, b) => a.name.localeCompare(b.name)), entries };
 }
 
-function listingPage(env, share, files, dir, url, origin, setCookie) {
+function listingPage(env, share, files, dir, url, origin, setCookie, base = `/${share.slug}`) {
   const { folders, entries } = listChildren(files, dir);
-  const shown = `/${share.slug}/${dir ? `${dir}/` : ""}`;
+  const shown = `${base}/${dir ? `${dir}/` : ""}`;
   const place = dir ? dir.split("/").filter(Boolean).pop() : share.slug;
   const title = share.title || place || share.slug;
   const image = entries.map((e) => e.file).find((f) => /\.(png|jpe?g|webp|gif)$/i.test(f.path));
   const rows = [];
   if (dir) {
     const up = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
-    rows.push(`<li><a class="folder-link" href="/${escapeHtml(share.slug)}/${up ? `${escapeHtml(up)}/` : ""}">Up One Folder</a></li>`);
+    rows.push(`<li><a class="folder-link" href="${escapeHtml(base)}/${up ? `${escapeHtml(up)}/` : ""}">Up One Folder</a></li>`);
   }
   for (const folder of folders) {
-    const href = `/${share.slug}/${dir ? `${dir}/` : ""}${folder.name}/`.split("/").map(encodeURIComponent).join("/");
+    const href = `${base}/${dir ? `${dir}/` : ""}${folder.name}/`.split("/").map(encodeURIComponent).join("/");
     const countLabel = folder.count === 1 ? "1 file" : `${folder.count} files`;
     rows.push(`<li><a class="folder-link" href="${escapeHtml(href)}">${escapeHtml(folder.name)}/ <span class="file-size">${countLabel}</span></a></li>`);
   }
   for (const entry of entries) {
-    const href = `/${share.slug}/${entry.file.path.split("/").map(encodeURIComponent).join("/")}`;
+    const href = `${base}/${entry.file.path.split("/").map(encodeURIComponent).join("/")}`;
     // FleetLink for iOS parses this exact anchor shape.  Keep class, href, name, and size in this order.
     rows.push(`<li><a class="file-link" href="${escapeHtml(href)}">${escapeHtml(entry.name)} <span class="file-size">${formatBytes(entry.file.size)}</span></a></li>`);
   }
@@ -309,7 +309,7 @@ function listingPage(env, share, files, dir, url, origin, setCookie) {
   }), 200, headers);
 }
 
-function manifest(share, files, origin) {
+function manifest(share, files, origin, setCookie) {
   return json({
     slug: share.slug,
     kind: share.kind,
@@ -319,14 +319,14 @@ function manifest(share, files, origin) {
     target_url: share.kind === "link" ? share.target_url : undefined,
     expires_at: share.expires_at ? new Date(share.expires_at * 1000).toISOString() : null,
     files: files.map((f) => ({ path: f.path, size: f.size, content_type: f.content_type, url: shareUrl(origin, share, f.path) }))
-  });
+  }, 200, setCookie ? { "Set-Cookie": setCookie } : {});
 }
 
 /**
  * Serve GET or HEAD for a share.  `rest` is the path after the slug, without
  * the leading slash; a trailing slash asks for a folder listing.
  */
-export async function serveShare(request, env, ctx, { slug, rest, url, origin, settings }) {
+export async function serveShare(request, env, ctx, { slug, rest, url, origin, settings, subdomain = false }) {
   let share = await loadForServe(env, slug);
   if (!share && !(await legacyImportDone(env))) {
     if (await adoptLegacySlug(env, slug)) share = await loadForServe(env, slug);
@@ -347,10 +347,14 @@ export async function serveShare(request, env, ctx, { slug, rest, url, origin, s
 
   if (share.kind === "link") return linkResponse(env, ctx, share, request, url, setCookie);
 
+  // Links stay on the host that was asked:  <slug>.<host>/file, never
+  // <slug>.<host>/<slug>/file.  Canonical share URLs (manifest, og) keep
+  // the apex origin they already carry.
+  const base = subdomain ? "" : `/${share.slug}`;
   const files = await shareFiles(env, share.id);
   if (url.searchParams.get("manifest") === "1" || (wantsJson(request) && !rest)) {
     countHit(env, ctx, share, request);
-    return manifest(share, files, origin);
+    return manifest(share, files, origin, setCookie);
   }
   let decoded;
   try {
@@ -363,12 +367,12 @@ export async function serveShare(request, env, ctx, { slug, rest, url, origin, s
     if (!dir && files.length === 1 && !rest) return fileResponse(request, env, share, files[0], url, setCookie, ctx, settings);
     if (dir && !files.some((f) => f.path.startsWith(`${dir}/`))) return notFoundPage(env, request);
     countHit(env, ctx, share, request);
-    return listingPage(env, share, files, dir, url, origin, setCookie);
+    return listingPage(env, share, files, dir, url, origin, setCookie, base);
   }
   const file = files.find((f) => f.path === decoded);
   if (file) return fileResponse(request, env, share, file, url, setCookie, ctx, settings);
   if (files.some((f) => f.path.startsWith(`${decoded}/`))) {
-    return redirect(`/${share.slug}/${rest}/${url.search}`, 301);
+    return redirect(`${base}/${rest}/${url.search}`, 301);
   }
   return notFoundPage(env, request);
 }

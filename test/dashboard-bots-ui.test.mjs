@@ -60,7 +60,7 @@ test("every bot row has a visible Rename button next to the row menu", () => {
   assert.notEqual(cell, -1, "the row has an actions cell");
   const tail = botRow.slice(cell);
   const rename = tail.indexOf('text: "Rename"');
-  const menu = tail.indexOf("rowMenu(actions)");
+  const menu = tail.indexOf("rowMenu(actions, b.display_name)");
   assert.notEqual(rename, -1, "a visible Rename button is rendered");
   assert.notEqual(menu, -1, "the row menu is still rendered");
   assert.ok(rename < menu, "Rename sits beside the menu, not inside it");
@@ -99,7 +99,8 @@ test("every bot row's menu ends in a Delete that confirms the real consequences"
   const botRow = fnBody(DASH, "botRow");
   const del = botRow.indexOf('text: "Delete"');
   assert.notEqual(del, -1, "a Delete action is rendered");
-  const menu = botRow.indexOf("rowMenu(actions)");
+  const menu = botRow.indexOf("rowMenu(actions, b.display_name)");
+  assert.notEqual(menu, -1, "the labeled row menu is rendered");
   assert.ok(del < menu, "Delete lives inside the row menu's action list");
   const block = botRow.slice(del, menu);
   assert.match(block, /move to /, "the confirm says the shares transfer");

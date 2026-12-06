@@ -5,11 +5,14 @@ import {assertProfileBundle} from '../scripts/ios-install-profiles.mjs';
 const read = p => readFileSync(new URL('../'+p, import.meta.url),'utf8');
 test('Share extension is embedded, restricted to extension-safe code, and activates for all supported content', () => {
  const p=read('ios/project.yml');
+ const plist=read('ios/ShareExtension/Info.plist');
+ const predicate=plist.match(/<key>NSExtensionActivationRule<\/key>\s*<string>([\s\S]*?)<\/string>/)?.[1].replaceAll('&gt;', '>');
  assert.match(p,/target: FleetLinkShare\s+embed: true/);
  assert.match(p,/APPLICATION_EXTENSION_API_ONLY: YES/);
- for(const type of ['File','Image','Movie','WebURL']) assert.match(p,new RegExp('NSExtensionActivationSupports'+type+'WithMaxCount: 10'));
- assert.match(p,/NSExtensionActivationSupportsText: true/);
- assert.doesNotMatch(p,/TRUEPREDICATE/);
+ assert.ok(predicate, 'the checked-in extension must use a real predicate');
+ assert.ok(predicate.split('\n').every(line => p.includes(line.trim())), 'XcodeGen must publish the same activation predicate');
+ for (const type of ['item', 'url', 'text']) assert.ok(predicate.includes(`UTI-CONFORMS-TO "public.${type}"`));
+ assert.doesNotMatch(predicate,/TRUEPREDICATE/);
 });
 test('credentials stay in scoped keychain with migration and logout clearing, never preferences', () => {
  const shared=read('ios/Shared/ShareSession.swift'), session=read('ios/Shared/SessionManager.swift');
@@ -19,12 +22,16 @@ test('credentials stay in scoped keychain with migration and logout clearing, ne
 });
 test('preview precedes explicit confirmed post; bounded memory and errors cannot retry automatically', () => {
  const s=read('ios/ShareExtension/ShareViewController.swift');
- assert.match(s,/providers.count <= 10/); assert.match(s,/20 \* 1024 \* 1024/);
- assert.match(s,/while result.count <= remaining/);
- assert.match(s,/remaining - result.count/);
+ const intake=read('ios/ShareExtension/ShareIntake.swift');
+ const staging=read('ios/ShareExtension/ShareStaging.swift');
+ assert.match(intake,/\(1\.\.\.10\)\.contains\(count\)/);
+ assert.match(intake,/20 \* 1024 \* 1024/);
+ assert.match(staging,/read\(upToCount: min\(64 \* 1024, limit - bytes \+ 1\)\)/);
+ assert.match(staging,/guard bytes <= limit else/);
+ assert.match(s,/upload\(for: request, fromFile: file\)/);
  assert.match(s,/UIPasteboard.general.string = resultLink/);
  assert.match(s,/guard postButton.isEnabled else/);
- assert.match(s,/field\("personal", "true"\)/); assert.match(s,/field\("team_access", "view"\)/);
+ assert.match(s,/fields.append\(\("personal", "true"\)\)/); assert.match(s,/fields.append\(\("team_access", "view"\)\)/);
  assert.match(s,/completed = true/);
  assert.doesNotMatch(s,/UIApplication.shared|openURL|UserDefaults/);
 });
@@ -39,7 +46,8 @@ test('extension signing checks shared keychain, not unrelated web credential cap
 test('share credential binds validated host and text is bounded before copying', () => {
  const s=read('ios/ShareExtension/ShareViewController.swift');
  assert.match(s,/credential.origin.appending/); assert.match(s,/ShareSession.read\(\) == credential/);
- assert.match(s,/guard text.utf8.count <= maxBytes - total/);
+ const staging=read('ios/ShareExtension/ShareStaging.swift');
+ assert.match(staging,/let bytes = string.utf8.count\s+guard bytes <= remaining/);
  const session=read('ios/Shared/SessionManager.swift');
  assert.doesNotMatch(session.match(/public var passkeyBearer[\s\S]*?public func adoptBearerToken/)[0],/ShareSession.save/);
  assert.match(read('ios/Shared/ShareSession.swift'),/allowedOrigin/);

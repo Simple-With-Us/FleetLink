@@ -117,6 +117,11 @@ test("new team shares default to edit; view is chosen explicitly; raw PUT takes 
   // A view-only member gets a clear 403 on the raw path, not "name taken".
   const refused = await call(env, "PUT", "/raw-view/b.txt", { auth: bob, body: "b", headers: { accept: "application/json" } });
   assert.equal(refused.status, 403);
+  // An unknown access level is refused on every creation path, never widened to edit.
+  const bogusRaw = await call(env, "PUT", "/raw-bogus/a.txt", { auth: ada, body: "a", headers: { "x-fleet-team": team.id, "x-fleet-team-access": "bogus", accept: "application/json" } });
+  assert.equal(bogusRaw.status, 400);
+  assert.equal((await callJson(env, "GET", "/api/shares/raw-bogus", { auth: ada })).status, 404);
+  assert.equal((await callJson(env, "POST", "/api/shares", { auth: ada, json: { slug: "api-bogus", team_id: team.id, team_access: "bogus" } })).status, 400);
 });
 
 test("one-time upload URLs: mint with edit access, use once, within size and time", async () => {
