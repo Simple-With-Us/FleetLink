@@ -173,11 +173,13 @@ public final class SessionManager: ObservableObject {
 
     /// Sign out.
     ///
-    /// This deliberately calls `POST /api/auth/logout`, which is the one
-    /// cookie-authenticated write the worker does **not** gate behind
-    /// `sameOrigin`.  `POST /logout` would return 403 from a native client.  If
-    /// the network call fails we still clear the local session, because the app
-    /// must not stay signed in after the user asked to leave.
+    /// This deliberately calls `POST /api/auth/logout` with the passkey
+    /// bearer token.  A bearer token is not ambient, so the worker does
+    /// **not** gate a bearer sign-out behind `sameOrigin`; a
+    /// cookie-authenticated sign-out **is** gated, like every other
+    /// cookie-authenticated write.  If the network call fails we still clear
+    /// the local session, because the app must not stay signed in after the
+    /// user asked to leave.
     public func signOut() async {
         let token = passkeyBearer
         // Remove the local session before awaiting revocation so a refresh

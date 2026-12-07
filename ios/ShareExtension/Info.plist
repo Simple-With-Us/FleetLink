@@ -28,7 +28,8 @@
     ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.item" OR
     ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" OR
     ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text"
-  ).@count &gt; 0
+  ).@count &gt; 0 OR
+  $item.attributedContentText != nil
 ).@count &gt; 0</string>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>

@@ -86,7 +86,7 @@ final class ShareViewController: UIViewController {
         do {
             credential = ShareSession.read()
             guard credential != nil else {
-                throw Failure("Open FleetLink and sign in with a passkey, then share again.")
+                throw Failure("Missing credential: open FleetLink and sign in with a passkey, then share again.")
             }
             let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
             let staging = try ShareStaging()
