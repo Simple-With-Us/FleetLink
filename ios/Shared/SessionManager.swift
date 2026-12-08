@@ -32,6 +32,11 @@ public final class SessionManager: ObservableObject {
     @Published public private(set) var isCheckingSession: Bool = false
     @Published public private(set) var lastError: String?
 
+    /// Bumped whenever the session identity changes (adopt, sign out, or a new
+    /// refresh).  A refresh that finishes after the bump is stale and must not
+    /// publish its user, so a slow success cannot resurrect a signed-out account.
+    private var sessionGeneration = 0
+
     @Published public private(set) var usage: AccountUsage?
 
     public init() {
@@ -73,6 +78,8 @@ public final class SessionManager: ObservableObject {
 
     /// Accept a `fl_session` value captured from the web sign-in cookie store.
     public func adoptSessionCookie(rawValue: String) {
+        sessionGeneration += 1
+        isCheckingSession = false
         Keychain.set("\(Self.sessionCookieName)=\(rawValue)", account: Self.sessionCookieAccount)
         lastError = nil
     }
@@ -87,6 +94,8 @@ public final class SessionManager: ObservableObject {
     }
 
     public func adoptBearerToken(_ token: String) {
+        sessionGeneration += 1
+        isCheckingSession = false
         Keychain.set(token, account: Self.passkeyBearerAccount)
         syncShareSession()
         lastError = nil
@@ -101,12 +110,17 @@ public final class SessionManager: ObservableObject {
     /// Returns `true` when a live session is present.
     @discardableResult
     public func refreshSession() async -> Bool {
+        sessionGeneration += 1
+        let generation = sessionGeneration
         guard let token = passkeyBearer else {
+            isCheckingSession = false
             user = nil
             return false
         }
         isCheckingSession = true
-        defer { isCheckingSession = false }
+        defer {
+            if sessionGeneration == generation { isCheckingSession = false }
+        }
         do {
             var request = URLRequest(url: Self.accountOrigin.appending(path: "api/me"))
             request.httpMethod = "GET"
@@ -114,6 +128,17 @@ public final class SessionManager: ObservableObject {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("ios", forHTTPHeaderField: "X-Fleet-Client")
             let (data, response) = try await URLSession.shared.data(for: request)
+            // A sign-out, a newly adopted token, or a newer refresh makes this
+            // result stale.  Dropping it keeps a late success from signing the
+            // previous account back in.
+            guard SessionFence.shouldApplyRefresh(
+                capturedGeneration: generation,
+                currentGeneration: sessionGeneration,
+                capturedToken: token,
+                currentToken: passkeyBearer
+            ) else {
+                return user != nil
+            }
             guard let http = response as? HTTPURLResponse else {
                 user = nil
                 return false
@@ -133,6 +158,14 @@ public final class SessionManager: ObservableObject {
             lastError = nil
             return true
         } catch {
+            guard SessionFence.shouldApplyRefresh(
+                capturedGeneration: generation,
+                currentGeneration: sessionGeneration,
+                capturedToken: token,
+                currentToken: passkeyBearer
+            ) else {
+                return user != nil
+            }
             lastError = "Could not reach FleetLink.\u{00A0} Check your connection."
             return false
         }
@@ -140,13 +173,25 @@ public final class SessionManager: ObservableObject {
 
     /// Sign out.
     ///
-    /// This deliberately calls `POST /api/auth/logout`, which is the one
-    /// cookie-authenticated write the worker does **not** gate behind
-    /// `sameOrigin`.  `POST /logout` would return 403 from a native client.  If
-    /// the network call fails we still clear the local session, because the app
-    /// must not stay signed in after the user asked to leave.
+    /// This deliberately calls `POST /api/auth/logout` with the passkey
+    /// bearer token.  A bearer token is not ambient, so the worker does
+    /// **not** gate a bearer sign-out behind `sameOrigin`; a
+    /// cookie-authenticated sign-out **is** gated, like every other
+    /// cookie-authenticated write.  If the network call fails we still clear
+    /// the local session, because the app must not stay signed in after the
+    /// user asked to leave.
     public func signOut() async {
-        if let token = passkeyBearer {
+        let token = passkeyBearer
+        // Remove the local session before awaiting revocation so a refresh
+        // cannot start again with the old token.
+        sessionGeneration += 1
+        isCheckingSession = false
+        clearBearerToken()
+        clearSessionCookie()
+        user = nil
+        usage = nil
+        lastError = nil
+        if let token {
             var request = URLRequest(url: Self.accountOrigin.appending(path: "api/auth/logout"))
             request.httpMethod = "POST"
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -154,11 +199,20 @@ public final class SessionManager: ObservableObject {
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             try? await URLSession.shared.data(for: request)
         }
-        clearBearerToken()
-        clearSessionCookie()
-        user = nil
-        usage = nil
-        lastError = nil
+    }
+}
+
+/// The stale-refresh decision, kept pure so it can be tested without the
+/// Keychain.  A refresh applies only when nothing bumped the generation and
+/// the stored token is still the one the refresh sent.
+enum SessionFence {
+    static func shouldApplyRefresh(
+        capturedGeneration: Int,
+        currentGeneration: Int,
+        capturedToken: String,
+        currentToken: String?
+    ) -> Bool {
+        capturedGeneration == currentGeneration && currentToken == capturedToken
     }
 }
 

@@ -40,24 +40,38 @@ private final class InputController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemBackground
         let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 20; stack.translatesAutoresizingMaskIntoConstraints = false
-        for kind in ["Text", "URL", "File", "Photo"] {
+        for kind in ["Text", "URL", "File", "Photo", "Binary", "Mixed"] {
             let button = UIButton(type: .system); button.setTitle("Share \(kind)", for: .normal)
             button.addAction(UIAction { [weak self] _ in self?.share(kind) }, for: .touchUpInside); stack.addArrangedSubview(button)
         }
         view.addSubview(stack); NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: view.centerXAnchor), stack.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
     }
     private func share(_ kind: String) {
-        let item: Any
+        let items: [Any]
         switch kind {
-        case "URL": item = URL(string: "https://example.com/share-fixture")!
+        case "URL":
+            items = [URL(string: "https://example.com/share-fixture")!]
         case "File":
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("fixture.txt")
-            try! Data("nonprivate file fixture".utf8).write(to: file); item = file
+            try! Data("nonprivate file fixture".utf8).write(to: file)
+            items = [file]
+        case "Binary", "Mixed":
+            // Use the same file URL handoff as a document app sharing a copy.
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("fixture.custombinary")
+            try! Data([0x00, 0x12, 0xFF, 0x76]).write(to: file)
+            items = kind == "Mixed" ? [URL(string: "https://example.com/share-fixture")!, file] : [file]
         case "Photo":
-            item = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in UIColor.systemBlue.setFill(); context.fill(CGRect(x: 0, y: 0, width: 64, height: 64)) }
-        default: item = "nonprivate text fixture"
+            items = [UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).image { context in
+                UIColor.systemBlue.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            }]
+        default:
+            items = ["nonprivate text fixture"]
         }
-        let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        presentShareSheet(UIActivityViewController(activityItems: items, applicationActivities: nil))
+    }
+
+    private func presentShareSheet(_ sheet: UIActivityViewController) {
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
         present(sheet, animated: true)

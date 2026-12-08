@@ -12,24 +12,16 @@ struct FleetLinkClipApp: App {
         WindowGroup {
             ArtifactContainerView(loader: loader, isClip: true)
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
-                    guard let incomingURL = userActivity.webpageURL else { return }
-                    Task {
-                        await loader.load(url: incomingURL)
-                    }
+                    openLink(userActivity.webpageURL)
                 }
                 .onOpenURL { url in
-                    Task {
-                        await loader.load(url: url)
-                    }
-                }
-                .task {
-                    // If launched without an invocation URL in simulator testing
-                    if case .idle = loader.state {
-                        if let defaultURL = URL(string: "https://fleetlink.online") {
-                            await loader.load(url: defaultURL)
-                        }
-                    }
+                    openLink(url)
                 }
         }
+    }
+
+    private func openLink(_ url: URL?) {
+        guard let url else { return }
+        Task { await loader.openClipLink(url) }
     }
 }

@@ -15,7 +15,7 @@ public struct CreateSlugView: View {
     @State private var customSlug: String = ""
     @State private var targetURL: String = ""
     @State private var textFileName: String = "notes.md"
-    @State private var textContent: String = "# Notes\n\nShared from FleetLink."
+    @State private var textContent: String = ""
     @State private var titleText: String = ""
     @State private var descriptionText: String = ""
     @State private var selectedTTLSeconds: Int = 15552000
@@ -32,13 +32,16 @@ public struct CreateSlugView: View {
     @State private var showFileImporter = false
 
     @State private var isSubmitting: Bool = false
+    @State private var isLoadingPhotos = false
+    @State private var isLoadingPreview = false
+    @State private var importError: String?
     @State private var createdURLString: String? = nil
     @State private var errorMessage: String? = nil
     @State private var hasCopied: Bool = false
 
     enum CreationMode: String, CaseIterable, Identifiable {
-        case redirect = "Short link"
-        case note = "Text file"
+        case redirect = "Short Link"
+        case note = "Text File"
         case files = "Files"
 
         var id: String { rawValue }
@@ -64,7 +67,7 @@ public struct CreateSlugView: View {
         TTLOption(label: "7 Days", seconds: 604800),
         TTLOption(label: "30 Days", seconds: 2592000),
         TTLOption(label: "180 Days (6 Months)", seconds: 15552000),
-        TTLOption(label: "Until you delete it", seconds: 0)
+        TTLOption(label: "Until You Delete It", seconds: 0)
     ]
 
     let uploadTTLs: [TTLOption] = [
@@ -73,7 +76,7 @@ public struct CreateSlugView: View {
         TTLOption(label: "24 Hours", seconds: 86400),
         TTLOption(label: "3 Days", seconds: 259200),
         TTLOption(label: "7 Days", seconds: 604800),
-        TTLOption(label: "Until you delete it", seconds: 0)
+        TTLOption(label: "Until You Delete It", seconds: 0)
     ]
 
     public init(portalManager: PortalManager, onClose: @escaping () -> Void, onSelectArtifact: @escaping (URL) -> Void) {
@@ -92,7 +95,7 @@ public struct CreateSlugView: View {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundColor(.green)
                                     .font(.title3)
-                                Text("Your link is ready")
+                                Text("Your Link Is Ready")
                                     .font(.headline)
                                     .accessibilityAddTraits(.isHeader)
                             }
@@ -100,12 +103,13 @@ public struct CreateSlugView: View {
                             Text(urlString)
                                 .font(.subheadline.monospaced())
                                 .foregroundColor(.primary)
+                                .textSelection(.enabled)
                                 .padding(8)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Color(UIColor.secondarySystemFill))
                                 .cornerRadius(8)
 
-                            HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 Button {
                                     UIPasteboard.general.string = urlString
                                     hasCopied = true
@@ -116,29 +120,45 @@ public struct CreateSlugView: View {
                                 } label: {
                                     HStack {
                                         Image(systemName: hasCopied ? "checkmark" : "doc.on.doc")
-                                        Text(hasCopied ? "Copied" : "Copy link")
+                                        Text(hasCopied ? "Copied" : "Copy Link")
                                     }
                                     .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
                                 }
                                 .buttonStyle(.borderedProminent)
 
-                                Button {
-                                    if let url = URL(string: urlString) {
+                                if let url = URL(string: urlString) {
+                                    ShareLink(item: url) {
+                                        Label("Share Link", systemImage: "square.and.arrow.up")
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                    .buttonStyle(.bordered)
+
+                                    Button {
                                         onSelectArtifact(url)
+                                    } label: {
+                                        Label("View Link", systemImage: "arrow.up.right.square")
+                                            .frame(maxWidth: .infinity)
                                     }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: "arrow.up.right.square")
-                                        Text("View")
-                                    }
-                                    .font(.subheadline.bold())
-                                    .frame(maxWidth: .infinity)
+                                    .buttonStyle(.bordered)
                                 }
-                                .buttonStyle(.bordered)
                             }
                         }
                         .padding(.vertical, 6)
+                    }
+                }
+
+                if let importError {
+                    Section("Attachment Import") {
+                        Label(importError, systemImage: "exclamationmark.triangle.fill")
+                        Button("Dismiss") { self.importError = nil }
+                    }
+                }
+
+                if createdURLString == nil && activeToken.isEmpty {
+                    Section {
+                        Label("Sign in with a passkey in Settings to publish a link.", systemImage: "person.crop.circle")
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -153,13 +173,12 @@ public struct CreateSlugView: View {
 
                 Group {
                     if createdURLString == nil {
-                        Section("What to share") {
-                            Picker("What to share", selection: $creationMode) {
+                        Section("What to Share") {
+                            Picker("Content Type", selection: $creationMode) {
                                 ForEach(CreationMode.allCases) { mode in
                                     Text(mode.rawValue).tag(mode)
                                 }
                             }
-                            .pickerStyle(.segmented)
                             .onChange(of: creationMode) { _, newMode in
                                 if newMode == .redirect {
                                     selectedTTLSeconds = 15552000
@@ -170,8 +189,8 @@ public struct CreateSlugView: View {
                         }
 
                         Section {
-                            TextField("Slug (optional)", text: $customSlug)
-                                .accessibilityLabel("Link slug (optional)")
+                            TextField("Slug (Optional)", text: $customSlug)
+                                .accessibilityLabel("Link Name (Optional)")
                                 .accessibilityHint("The name at the end of your link. Leave blank for an automatic slug.")
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
@@ -180,13 +199,13 @@ public struct CreateSlugView: View {
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                         } header: {
-                            Text("Link slug")
+                            Text("Link Slug")
                         } footer: {
                             Text("This name comes after the domain, not the preview title or file name.\u{00A0} Leave it blank and FleetLink picks one.\u{00A0} Use letters, numbers, dots, dashes, or underscores (4 to 64 characters).\u{00A0} Account owners may use a shorter name.")
                         }
 
                         if creationMode == .redirect {
-                            Section("Web address") {
+                            Section("Web Address") {
                                 TextField("https://example.com", text: $targetURL)
                                     .keyboardType(.URL)
                                     .autocorrectionDisabled()
@@ -194,7 +213,7 @@ public struct CreateSlugView: View {
                                     .accessibilityLabel("Web address to open")
                             }
                         } else if creationMode == .note {
-                            Section("File name") {
+                            Section("File Name") {
                                 TextField("notes.md", text: $textFileName)
                                     .autocorrectionDisabled()
                                     .textInputAutocapitalization(.never)
@@ -203,11 +222,16 @@ public struct CreateSlugView: View {
                                 TextEditor(text: $textContent)
                                     .frame(minHeight: 160)
                                     .font(.system(.body, design: .monospaced))
+                                    .accessibilityLabel("Note Text")
                             }
                         } else {
                             Section("Files") {
                                 PhotosPicker(selection: $photoItems, maxSelectionCount: 20, matching: .images) {
                                     Label("Choose Photos", systemImage: "photo.on.rectangle")
+                                }
+                                .disabled(isLoadingPhotos)
+                                if isLoadingPhotos {
+                                    ProgressView("Importing Photos…")
                                 }
                                 Button {
                                     showFileImporter = true
@@ -215,7 +239,7 @@ public struct CreateSlugView: View {
                                     Label("Choose Files", systemImage: "folder")
                                 }
                                 if pendingFiles.isEmpty {
-                                    Text("Add one or more files.\u{00A0} A sign-in code in Settings is required to publish.")
+                                    Text("Choose one or more files or photos to share.")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 } else {
@@ -223,20 +247,21 @@ public struct CreateSlugView: View {
                                         HStack {
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(file.name)
-                                                    .lineLimit(1)
                                                 Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
                                                     .font(.caption)
                                                     .foregroundColor(.secondary)
                                             }
+                                            .accessibilityElement(children: .combine)
                                             Spacer()
                                             Button(role: .destructive) {
                                                 pendingFiles.removeAll { $0.id == file.id }
                                             } label: {
                                                 Image(systemName: "xmark.circle.fill")
                                                     .foregroundColor(.secondary)
+                                                    .frame(minWidth: 44, minHeight: 44)
+                                                    .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.plain)
-                                            .frame(minWidth: 44, minHeight: 44)
                                             .accessibilityLabel("Remove \(file.name)")
                                         }
                                     }
@@ -253,6 +278,10 @@ public struct CreateSlugView: View {
                                 PhotosPicker(selection: $previewItem, matching: .images) {
                                     Label(previewFile == nil ? "Preview picture (optional)" : "Preview: \(previewFile?.name ?? "image")", systemImage: "photo")
                                 }
+                                .disabled(isLoadingPreview)
+                                if isLoadingPreview {
+                                    ProgressView("Importing Preview…")
+                                }
                                 if previewFile != nil {
                                     Button("Remove Preview Picture", role: .destructive) {
                                         previewFile = nil
@@ -263,12 +292,11 @@ public struct CreateSlugView: View {
                         }
 
                         Section {
-                            Picker("Who owns it", selection: $destination) {
+                            Picker("Share With", selection: $destination) {
                                 Text("Default").tag("default")
                                 Text("Personal").tag("personal")
                                 Text("Team").tag("team")
                             }
-                            .pickerStyle(.segmented)
                             if isTeam {
                                 if portalManager.teams.isEmpty {
                                     Text("No teams available.\u{00A0} Create or join a team on the web dashboard.")
@@ -287,14 +315,14 @@ public struct CreateSlugView: View {
                                 }
                             }
                         } header: {
-                            Text("Personal or team")
+                            Text("Destination")
                         } footer: {
                             Text("Default uses your account's default destination.\u{00A0} Personal stays private to you and your fleet agents.\u{00A0} Team shows it to everyone on the team.")
                                 .font(.caption)
                         }
 
                         Section {
-                            Picker("How long it stays up", selection: $selectedTTLSeconds) {
+                            Picker("Expiration", selection: $selectedTTLSeconds) {
                                 ForEach((creationMode == .redirect ? redirectTTLs : uploadTTLs).filter { $0.seconds > 0 || session.user?.isAdmin == true }) { opt in
                                     Text(opt.label).tag(opt.seconds)
                                 }
@@ -312,7 +340,7 @@ public struct CreateSlugView: View {
                         } header: {
                             Text("Options")
                         } footer: {
-                            Text("Publishing uses the sign-in code in Settings.\u{00A0} A custom name on a file share needs the account owner to be signed in.\u{00A0} A short link can use a custom name with either sign-in.\u{00A0} Only an account owner can choose Until you delete it.")
+                            Text("Account owners can choose Until You Delete It.")
                                 .font(.caption)
                         }
 
@@ -331,13 +359,13 @@ public struct CreateSlugView: View {
                                     Spacer()
                                 }
                             }
-                            .disabled(isSubmitting || !isFormValid)
+                            .disabled(isSubmitting || !isFormValid || activeToken.isEmpty || isLoadingPhotos || isLoadingPreview)
                         }
                     }
                 }
                 .disabled(isSubmitting)
             }
-            .navigationTitle(createdURLString == nil ? "New link" : "Link ready")
+            .navigationTitle(createdURLString == nil ? "New Link" : "Link Ready")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(createdURLString == nil ? "Cancel" : "Done") {
@@ -349,7 +377,10 @@ public struct CreateSlugView: View {
             .onAppear {
                 #if FLEETLINK_VISUAL_FIXTURE
                 let fixture = ProcessInfo.processInfo.environment["FLEETLINK_FIXTURE"] ?? ""
-                if fixture == "create-note" { creationMode = .note }
+                if fixture == "create-note" {
+                    creationMode = .note
+                    textContent = "# Notes\n\nShared from FleetLink."
+                }
                 if fixture == "create-files" { creationMode = .files }
                 if fixture == "create-success" { createdURLString = "https://fleetlink.online/trip-notes" }
                 #endif
@@ -367,31 +398,57 @@ public struct CreateSlugView: View {
             }
             .onChange(of: photoItems) { _, items in
                 guard !items.isEmpty else { return }
+                isLoadingPhotos = true
+                importError = nil
                 Task {
-                    var next = pendingFiles
+                    var imported: [PendingFile] = []
                     for item in items {
                         if let file = await pendingFile(from: item, prefix: "photo") {
-                            next.append(file)
+                            imported.append(file)
                         }
                     }
-                    pendingFiles = next
+                    pendingFiles.append(contentsOf: imported)
+                    if imported.count != items.count {
+                        importError = "Some photos could not be imported.\u{00A0} Choose them again to retry."
+                    }
                     photoItems = []
+                    isLoadingPhotos = false
                 }
             }
             .onChange(of: previewItem) { _, item in
                 guard let item else { return }
+                isLoadingPreview = true
+                importError = nil
                 Task {
-                    previewFile = await pendingFile(from: item, prefix: "preview")
+                    if let file = await pendingFile(from: item, prefix: "preview") {
+                        previewFile = file
+                    } else {
+                        importError = "The preview could not be imported.\u{00A0} Choose a picture to try again."
+                    }
+                    previewItem = nil
+                    isLoadingPreview = false
                 }
             }
             .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
+                importError = nil
+                switch result {
+                case .success(let urls):
+                    var skippedFiles = false
                     for url in urls {
                         let scoped = url.startAccessingSecurityScopedResource()
                         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        guard let data = try? Data(contentsOf: url) else { continue }
+                        guard let data = try? Data(contentsOf: url) else {
+                            skippedFiles = true
+                            continue
+                        }
                         pendingFiles.append(PendingFile(name: url.lastPathComponent, data: data, mime: mimeType(for: url.lastPathComponent, data: data)))
                     }
+                    if skippedFiles {
+                        importError = "Some files could not be read.\u{00A0} Choose them again to retry."
+                    }
+                case .failure(let error):
+                    guard (error as NSError).code != NSUserCancelledError else { return }
+                    importError = "Files could not be imported.\u{00A0} Choose Files to try again."
                 }
             }
         }
@@ -408,9 +465,9 @@ public struct CreateSlugView: View {
 
     private var buttonTitle: String {
         switch creationMode {
-        case .redirect: return "Create short link"
-        case .note: return "Share file"
-        case .files: return "Share files"
+        case .redirect: return "Create Short Link"
+        case .note: return "Share File"
+        case .files: return "Share Files"
         }
     }
 
@@ -428,7 +485,7 @@ public struct CreateSlugView: View {
     }
 
     private func submit() {
-        guard !isSubmitting, createdURLString == nil, isFormValid else { return }
+        guard !isSubmitting, createdURLString == nil, isFormValid, !activeToken.isEmpty, !isLoadingPhotos, !isLoadingPreview else { return }
         isSubmitting = true
         errorMessage = nil
         createdURLString = nil

@@ -5,6 +5,8 @@ public struct PortalView: View {
     @ObservedObject var portalManager: PortalManager
     var onSelectArtifact: (URL) -> Void
     private var tokenProvider: (() -> String)?
+    private var onOpenSettings: (() -> Void)?
+    private var onCreateLink: (() -> Void)?
 
     @EnvironmentObject private var session: SessionManager
     @AppStorage("fleetlink_server_host") private var serverHost: String = "https://fleetlink.online"
@@ -25,9 +27,9 @@ public struct PortalView: View {
 
     enum ShareFilter: String, CaseIterable, Identifiable {
         case all = "All"
-        case redirects = "Short links"
+        case redirects = "Short Links"
         case files = "Files"
-        case expiring = "Expiring soon"
+        case expiring = "Expiring Soon"
         case locked = "Locked"
 
         var id: String { rawValue }
@@ -35,26 +37,37 @@ public struct PortalView: View {
 
     enum ShareSort: String, CaseIterable, Identifiable {
         case newest = "Newest"
-        case expiring = "Expiring first"
+        case expiring = "Expiring First"
         case name = "Name"
         case largest = "Largest"
 
         var id: String { rawValue }
     }
 
-    public init(portalManager: PortalManager, tokenProvider: (() -> String)? = nil, onSelectArtifact: @escaping (URL) -> Void) {
+    public init(
+        portalManager: PortalManager,
+        tokenProvider: (() -> String)? = nil,
+        onOpenSettings: (() -> Void)? = nil,
+        onCreateLink: (() -> Void)? = nil,
+        onSelectArtifact: @escaping (URL) -> Void
+    ) {
         self.portalManager = portalManager
         self.tokenProvider = tokenProvider
+        self.onOpenSettings = onOpenSettings
+        self.onCreateLink = onCreateLink
         self.onSelectArtifact = onSelectArtifact
     }
 
     private var activeToken: String { tokenProvider?() ?? session.apiToken }
 
+    private var searchQuery: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var filteredShares: [PortalShare] {
+        let query = searchQuery
         let rows = portalManager.shares.filter { share in
-            let matchesSearch = searchText.isEmpty ||
-                share.slug.localizedCaseInsensitiveContains(searchText) ||
-                (share.target_url?.localizedCaseInsensitiveContains(searchText) ?? false)
+            let matchesSearch = query.isEmpty ||
+                [share.slug, share.title, share.url, share.target_url, share.team_name, share.owner_name]
+                    .contains { $0?.localizedCaseInsensitiveContains(query) == true }
 
             guard matchesSearch else { return false }
 
@@ -129,7 +142,7 @@ public struct PortalView: View {
     }
 
     @ViewBuilder private func deleteActions(_ share: PortalShare) -> some View {
-        Button("Delete '\(share.slug)'", role: .destructive) {
+        Button("Delete Link", role: .destructive) {
             Task { _ = await portalManager.deleteShare(slug: share.slug, host: serverHost, token: activeToken) }
         }
         Button("Cancel", role: .cancel) {}
@@ -142,42 +155,62 @@ public struct PortalView: View {
     }
 
     private var portalList: some View {
-            List {
+        List {
+            if session.isCheckingSession && activeToken.isEmpty {
+                ProgressView("Checking Sign-In…")
+            } else if activeToken.isEmpty {
+                ContentUnavailableView {
+                    Label("Sign In to See Your Links", systemImage: "person.crop.circle")
+                } description: {
+                    Text("Use a passkey in Settings to access your personal and team links.")
+                } actions: {
+                    if let onOpenSettings {
+                        Button("Open Settings", action: onOpenSettings)
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            } else {
                 errorMessageBanner
                 Section {
-                    Picker("Show links from", selection: $portalManager.scope) {
+                    Picker("Show Links From", selection: $portalManager.scope) {
                         ForEach(PortalShareScope.allCases) { scope in
                             Text(scope.title).tag(scope)
                         }
                     }
                     .accessibilityIdentifier("links.scope")
-                    Text("Teams follow your membership. Bots are the ones you manage.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Picker("Filter", selection: $filterMode) {
+                        ForEach(ShareFilter.allCases) { filter in
+                            Text(filter.rawValue).tag(filter)
+                        }
+                    }
                 }
-                analyticsSection
-                filterChipsSection
+                if !portalManager.shares.isEmpty {
+                    analyticsSection
+                }
                 sharesListSection
             }
-            .searchable(text: $searchText, prompt: "Search by name or address")
-            .refreshable {
-                await portalManager.fetchShares(host: serverHost, token: activeToken)
-            }
-            .navigationTitle("Links")
+        }
+        .searchable(text: $searchText, prompt: "Search Links")
+        .refreshable { await refreshLinks() }
+        .navigationTitle("Links")
     }
 
-    // MARK: - Subviews
+    private func refreshLinks() async {
+        await portalManager.fetchShares(host: serverHost, token: activeToken)
+    }
 
     @ViewBuilder
     private var errorMessageBanner: some View {
         if let message = portalManager.errorMessage, !message.isEmpty {
             Section {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(.orange)
+                Label {
                     Text(message)
-                        .font(.subheadline)
-                        .foregroundColor(.orange)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                Button("Try Again", systemImage: "arrow.clockwise") {
+                    Task { await refreshLinks() }
                 }
             }
         }
@@ -212,58 +245,17 @@ public struct PortalView: View {
     }
 
     @ViewBuilder
-    private var filterChipsSection: some View {
-        Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(ShareFilter.allCases) { (filter: ShareFilter) in
-                        Button {
-                            filterMode = filter
-                        } label: {
-                            Text(filter.rawValue)
-                                .font(.subheadline.bold())
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 44)
-                                .background(filterMode == filter ? Color.accentColor : Color(UIColor.secondarySystemFill))
-                                .foregroundColor(filterMode == filter ? .white : .primary)
-                                .cornerRadius(16)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(filterMode == filter ? .isSelected : [])
-                        .accessibilityLabel(filter.rawValue)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-    }
-
-    @ViewBuilder
     private var sharesListSection: some View {
+        let rows = filteredShares
         Section {
             if portalManager.isLoading && portalManager.shares.isEmpty {
-                HStack {
-                    Spacer()
-                    ProgressView("Loading your links…")
-                    Spacer()
-                }
-                .padding()
-            } else if filteredShares.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "tray")
-                        .font(.largeTitle)
-                        .foregroundColor(.secondary)
-                    Text(emptyTitle)
-                        .font(.headline)
-                    Text(emptyDetail)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
+                ProgressView("Loading Links…")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical)
+            } else if rows.isEmpty && portalManager.errorMessage == nil {
+                emptyLinks
             } else {
-                ForEach(filteredShares) { (share: PortalShare) in
+                ForEach(rows) { (share: PortalShare) in
                     ShareRowView(
                         share: share,
                         copiedSlug: copiedSlug,
@@ -296,7 +288,7 @@ public struct PortalView: View {
             }
         } header: {
             HStack {
-                Text("Links (\(filteredShares.count))")
+                Text("Links (\(rows.count))")
                 Spacer()
                 if portalManager.isLoading {
                     ProgressView()
@@ -365,18 +357,39 @@ public struct PortalView: View {
         }
     }
 
-    private var emptyTitle: String {
-        if !searchText.isEmpty || filterMode != .all {
-            return "Nothing matches"
+    private var emptyLinks: some View {
+        ContentUnavailableView {
+            if !searchQuery.isEmpty || filterMode != .all {
+                Label("No Matching Links", systemImage: "magnifyingglass")
+            } else {
+                Label("No Links Yet", systemImage: "link")
+            }
+        } description: {
+            if !searchQuery.isEmpty || filterMode != .all {
+                Text("Try a different search or clear your filters.")
+            } else {
+                switch portalManager.scope {
+                case .mine:
+                    Text("Share a file or create a short link to a web address.")
+                case .teams:
+                    Text("Links shared with your teams appear here.")
+                case .bots:
+                    Text("Links from the bots you manage appear here.")
+                }
+            }
+        } actions: {
+            if !searchQuery.isEmpty || filterMode != .all {
+                Button("Clear Search and Filters") {
+                    searchText = ""
+                    filterMode = .all
+                }
+                .buttonStyle(.bordered)
+            } else if portalManager.scope == .mine, let onCreateLink {
+                Button("New Link", action: onCreateLink)
+                    .buttonStyle(.borderedProminent)
+            }
         }
-        return "No links yet"
-    }
-
-    private var emptyDetail: String {
-        if !searchText.isEmpty || filterMode != .all {
-            return "Try a different word, or show every link."
-        }
-        return "Use New link to share a file or a web address.\u{00A0} Every link you make on any device shows up here."
+        .listRowSeparator(.hidden)
     }
 
     private func renewShare(_ share: PortalShare) {
@@ -408,180 +421,52 @@ private struct ShareRowView: View {
     let onManageAccess: () -> Void
     let onDelete: () -> Void
 
+    private var canEdit: Bool { share.can_manage == true || share.can_edit == true }
+    private var isCopied: Bool { copiedSlug == share.slug }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(share.slug)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-
-                    // Badges share the size/URL line so they never crowd the slug.
-                    HStack(spacing: 6) {
-                        if share.isRedirect {
-                            Text("Short link")
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.green.opacity(0.15))
-                                .foregroundColor(.green)
-                                .cornerRadius(6)
-                        } else {
-                            Text("\(share.files) file\(share.files == 1 ? "" : "s")")
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.blue.opacity(0.15))
-                                .foregroundColor(.blue)
-                                .cornerRadius(6)
-                        }
-
-                        if share.password_protected {
-                            Image(systemName: "lock.fill")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                                .accessibilityLabel("Password protected")
-                        }
-
-                        if let teamName = share.team_name, !teamName.isEmpty {
-                            Text(teamName + (share.team_access == "edit" ? " · edit" : " · view"))
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.purple.opacity(0.15))
-                                .foregroundColor(.purple)
-                                .cornerRadius(6)
-                        } else if share.is_team == false || share.team_id == nil {
-                            Text("Personal")
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.gray.opacity(0.15))
-                                .foregroundColor(.secondary)
-                                .cornerRadius(6)
-                        }
-
-                        if let target = share.target_url {
-                            Text("↳ \(target)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        } else {
-                            Text(share.formattedBytes)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
+        VStack(alignment: .leading, spacing: 8) {
+            Text(share.title.flatMap { $0.isEmpty ? nil : $0 } ?? share.slug)
+                .font(.headline)
+            if let title = share.title, !title.isEmpty, title != share.slug {
+                Text(share.slug)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
 
-            // Action Buttons
-            HStack(spacing: 8) {
-                Button(action: onCopy) {
-                    HStack(spacing: 4) {
-                        Image(systemName: copiedSlug == share.slug ? "checkmark" : "doc.on.doc")
-                        Text(copiedSlug == share.slug ? "Copied" : "Copy")
-                    }
-                    .font(.caption.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(UIColor.secondarySystemFill))
-                    .cornerRadius(8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(copiedSlug == share.slug ? "Copied link for \(share.slug)" : "Copy link for \(share.slug)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { linkMetadata }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 4) { linkMetadata }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
 
-                Button(action: onView) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.up.right.square")
-                        Text("View")
-                    }
-                    .font(.caption.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(UIColor.secondarySystemFill))
-                    .cornerRadius(8)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("View \(share.slug)")
+            if let created = share.createdDate {
+                Text("Created \(created.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
-                if share.can_manage == true || share.can_edit == true {
-                Menu {
-                    if share.can_manage == true {
-                        Button(action: onRename) {
-                            Label("Rename", systemImage: "pencil")
-                        }
-                    }
-                    if share.can_edit == true || share.can_manage == true {
-                        Button(action: onExtend) {
-                            Label("Extend Expiry…", systemImage: "clock.arrow.circlepath")
-                        }
-                        Button(action: onRenew) {
-                            Label("Quick Renew (Default)", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                    if share.can_manage == true {
-                        Button(action: onManageAccess) {
-                            Label("Share & Access…", systemImage: "person.2")
-                        }
-                        Divider()
-                        Button(role: .destructive, action: onDelete) {
-                            Label("Delete Early", systemImage: "trash")
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "ellipsis")
-                        Text("More")
-                    }
-                    .font(.caption.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(UIColor.secondarySystemFill))
-                    .cornerRadius(8)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    rowActions
+                    expirationAndDelete
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More options for \(share.slug)")
-                }
+                .fixedSize(horizontal: true, vertical: false)
 
-                Spacer()
-
-                // Expiration sits next to the delete button so slugs keep the full row width.
-                VStack(alignment: .trailing, spacing: 2) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "clock")
-                            .font(.caption2)
-                        Text(share.timeRemainingString)
-                            .font(.caption2.bold())
-                            .lineLimit(1)
+                VStack(alignment: .leading, spacing: 4) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { rowActions }
+                            .fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 4) { rowActions }
                     }
-                    .foregroundStyle(share.isExpiringSoon ? Color.orange : Color.secondary)
-                    .accessibilityLabel(share.isExpiringSoon ? "Expires soon.\u{00A0} \(share.timeRemainingString)" : share.timeRemainingString)
-
-                    if let renewals = share.renewals_used, renewals > 0 {
-                        Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if share.can_manage == true {
-                Button(action: onDelete) {
-                    Image(systemName: "trash")
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .padding(6)
-                        .background(Color.red.opacity(0.1))
-                        .clipShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Delete \(share.slug)")
+                    expirationAndDelete
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
         .contextMenu {
             Button(action: onCopy) { Label("Copy Link", systemImage: "doc.on.doc") }
             Button(action: onView) { Label("View", systemImage: "arrow.up.right.square") }
@@ -597,6 +482,120 @@ private struct ShareRowView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private var linkMetadata: some View {
+        metadataBadge(share.isRedirect ? "Short link" : "\(share.files) file\(share.files == 1 ? "" : "s")")
+        if share.password_protected {
+            Image(systemName: "lock.fill")
+                .accessibilityLabel("Password Protected")
+        }
+        if let team = share.team_name, !team.isEmpty {
+            metadataBadge(team + (share.team_access == "edit" ? " · Can edit" : " · View only"))
+        } else if share.is_team != true {
+            metadataBadge("Personal")
+        }
+        if let target = share.target_url {
+            Text(target)
+                .lineLimit(2)
+        } else if !share.isRedirect {
+            Text(share.formattedBytes)
+        }
+        if let owner = share.owner_name, !owner.isEmpty {
+            Label(owner, systemImage: "person")
+        }
+    }
+
+    private func metadataBadge(_ label: String) -> some View {
+        Text(label)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color(UIColor.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var expirationAndDelete: some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let expires = share.expiresDate {
+                    let date = expires.formatted(date: .abbreviated, time: .shortened)
+                    Label(expires <= Date() ? "Expired \(date)" : "Expires \(date)", systemImage: "clock")
+                    if share.isExpiringSoon {
+                        Text("Expires in \(share.timeRemainingString)")
+                    }
+                } else {
+                    Label(share.timeRemainingString, systemImage: "clock")
+                }
+                if let renewals = share.renewals_used, renewals > 0 {
+                    Text("\(renewals) renewal\(renewals == 1 ? "" : "s")")
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityElement(children: .combine)
+
+            if share.can_manage == true {
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.red)
+                .accessibilityLabel("Delete \(share.slug)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var rowActions: some View {
+        Button(action: onCopy) {
+            Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .accessibilityLabel(isCopied ? "Copied Link for \(share.slug)" : "Copy Link for \(share.slug)")
+
+        Button(action: onView) {
+            Label("View", systemImage: "arrow.up.right.square")
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.tint)
+        .accessibilityLabel("View \(share.slug)")
+
+        if canEdit {
+            Menu {
+                if share.can_manage == true {
+                    Button("Rename", systemImage: "pencil", action: onRename)
+                }
+                Button("Extend Expiry…", systemImage: "clock.arrow.circlepath", action: onExtend)
+                Button("Quick Renew (Default)", systemImage: "arrow.triangle.2.circlepath", action: onRenew)
+                if share.can_manage == true {
+                    Button("Share & Access…", systemImage: "person.2", action: onManageAccess)
+                    Divider()
+                    Button("Delete Link", systemImage: "trash", role: .destructive, action: onDelete)
+                }
+            } label: {
+                if isRenewing {
+                    ProgressView()
+                        .frame(minWidth: 44, minHeight: 44)
+                } else {
+                    Label("More", systemImage: "ellipsis")
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+            .disabled(isRenewing)
+            .accessibilityLabel(isRenewing ? "Updating \(share.slug)" : "More options for \(share.slug)")
+        }
+    }
+
 }
 
 private struct ShareManageSheet: View {

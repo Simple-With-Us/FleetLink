@@ -20,10 +20,12 @@ struct AccountView: View {
                 signedOut
             }
 
+            if isBusy {
+                ProgressView(session.isCheckingSession ? "Checking Sign-In…" : "Waiting for Passkey…")
+            }
             if let error = session.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundColor(.orange)
                     .accessibilityIdentifier("accountError")
             }
         }
@@ -32,19 +34,13 @@ struct AccountView: View {
     @ViewBuilder
     private func signedIn(_ user: SessionUser) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(user.primaryLabel)
-                    .font(.headline)
-                    .accessibilityIdentifier("accountName")
-                Spacer()
-                if user.isAdmin {
-                    Text("Admin")
-                        .font(.caption2.bold())
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.accentColor.opacity(0.15))
-                        .clipShape(Capsule())
-                }
+            Text(user.primaryLabel)
+                .font(.headline)
+                .accessibilityIdentifier("accountName")
+            if user.isAdmin {
+                Text("Admin")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             if let email = user.secondaryLabel {
                 Text(email)
@@ -67,7 +63,7 @@ struct AccountView: View {
         Button(role: .destructive) {
             Task { await session.signOut() }
         } label: {
-            Text("Sign out")
+            Text("Sign Out")
         }
         .disabled(isBusy)
         .accessibilityIdentifier("signOutButton")
@@ -75,19 +71,31 @@ struct AccountView: View {
 
     @ViewBuilder
     private var signedOut: some View {
-        Text("Create a passkey, or sign in with one you already have.\u{00A0} FleetLink does not store a password for this account.")
-            .font(.caption)
-            .foregroundColor(.secondary)
+        Text("Sign in with an existing passkey or create one for a new account.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
 
-        TextField("Name", text: $displayName)
-            .textContentType(.name)
-            .accessibilityIdentifier("passkeyDisplayName")
-        TextField("Email (optional)", text: $email)
+        TextField("Email (Optional)", text: $email)
             .textContentType(.emailAddress)
+            .keyboardType(.emailAddress)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .accessibilityIdentifier("passkeyEmail")
-        TextField("Invite code (if you have one)", text: $invite)
+
+        Button {
+            Task { await passkeys.signIn(email: email) }
+        } label: {
+            Text("Sign In with a Passkey")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(isBusy)
+        .accessibilityIdentifier("signInPasskeyButton")
+
+        TextField("Name for New Account", text: $displayName)
+            .textContentType(.name)
+            .accessibilityIdentifier("passkeyDisplayName")
+        TextField("Invite Code (Optional)", text: $invite)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
             .accessibilityIdentifier("passkeyInvite")
@@ -95,21 +103,11 @@ struct AccountView: View {
         Button {
             Task { await passkeys.createPasskey(displayName: displayName, email: email, invite: invite) }
         } label: {
-            Text("Create a passkey")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(isBusy)
-        .accessibilityIdentifier("createPasskeyButton")
-
-        Button {
-            Task { await passkeys.signIn(email: email) }
-        } label: {
-            Text("Sign in with a passkey")
+            Text("Create a Passkey")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
-        .disabled(isBusy)
-        .accessibilityIdentifier("signInPasskeyButton")
+        .disabled(isBusy || displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .accessibilityIdentifier("createPasskeyButton")
     }
 }

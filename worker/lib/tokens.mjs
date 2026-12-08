@@ -47,21 +47,31 @@ export async function listTokens(env, userId) {
   return rows.map(publicToken);
 }
 
-export async function createToken(env, user, settings, body) {
+/**
+ * Mint a token.  `presenting`, when set, is the token being rotated:  the new
+ * token keeps the tighter of the request and the presenting token on every
+ * cap, so rotation can narrow but never widen.  An unspecified cap inherits
+ * the presenting token's, and the new expiry never passes its expiry.
+ */
+export async function createToken(env, user, settings, body, presenting = null) {
   const input = parseWith(CreateTokenBody, body);
   const quota = effectiveQuotas(user, settings).token_quota;
   const count = await first(env.DB, "SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?", user.id);
   if (Number(count?.n ?? 0) >= quota) {
     throw forbidden(`You already have ${quota} API tokens.  Revoke one, or ask an admin for a higher quota.`);
   }
-  const teamId = input.team_id || null;
+  const tighter = (asked, cap) => (asked == null ? (cap ?? null) : cap == null ? asked : Math.min(asked, cap));
+  const teamId = presenting?.team_id ?? (input.team_id || null);
   if (teamId) await requireTeamRole(env, teamId, user.id, ["owner", "admin", "member"]);
   const limitsFrom = input.limits_from === "manager" ? "manager" : "own";
   if (limitsFrom === "manager" && !user.manager_id) throw badRequest("Only a bot with a manager can have a token that follows its manager's limits.");
   const secret = `fla_${randomHex(32)}`;
   const ts = now();
   const id = newId("atk", 8);
-  const allow = input.allow_links === undefined ? 1 : ["true", "on", true].includes(input.allow_links) ? 1 : 0;
+  const askedAllow = input.allow_links === undefined ? 1 : ["true", "on", true].includes(input.allow_links) ? 1 : 0;
+  const allow = presenting && !presenting.allow_links ? 0 : askedAllow;
+  const askedExpiry = input.expires_in_days ? ts + input.expires_in_days * 86400 : null;
+  const expiresAt = presenting?.expires_at != null ? (askedExpiry == null ? presenting.expires_at : Math.min(askedExpiry, presenting.expires_at)) : askedExpiry;
   await run(
     env.DB,
     `INSERT INTO api_tokens (id, user_id, team_id, name, token_hash, token_prefix, max_file_bytes, max_ttl_seconds, allow_links, expires_at, created_at, limits_from)
@@ -72,10 +82,10 @@ export async function createToken(env, user, settings, body) {
     input.name,
     await pepperedHash(secret, env),
     secret.slice(0, 12),
-    input.max_file_mb ? Math.round(input.max_file_mb * 1024 * 1024) : null,
-    input.max_days ? Math.round(input.max_days * 86400) : null,
+    tighter(input.max_file_mb ? Math.round(input.max_file_mb * 1024 * 1024) : null, presenting?.max_file_bytes ?? null),
+    tighter(input.max_days ? Math.round(input.max_days * 86400) : null, presenting?.max_ttl_seconds ?? null),
     allow,
-    input.expires_in_days ? ts + input.expires_in_days * 86400 : null,
+    expiresAt,
     ts,
     limitsFrom
   );
@@ -115,6 +125,7 @@ export async function lookupToken(env, secret) {
     max_file_bytes: row.t_max_file_bytes ?? null,
     max_ttl_seconds: row.t_max_ttl_seconds ?? null,
     allow_links: row.t_allow_links === 1,
+    expires_at: row.t_expires_at ?? null,
     limits_from: row.t_limits_from === "manager" ? "manager" : "own"
   };
   const user = {};

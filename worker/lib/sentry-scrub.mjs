@@ -40,6 +40,9 @@ export function isSensitiveKey(key) {
 export function coarsePath(pathname) {
   if (pathname.startsWith("/s/")) return "/s/[slug]";
   const api = pathname
+    .replace(/^\/api\/uploads\/[^/]+/i, "/api/uploads/[secret]")
+    .replace(/\/(?:flu|fla)_[0-9a-f]{64}(?=\/|$)/gi, "/[secret]")
+    .replace(/\/[0-9a-f]{64}(?=\/|$)/gi, "/[secret]")
     .replace(/^\/api\/shares\/[a-zA-Z0-9-]+/i, "/api/shares/[slug]")
     .replace(/^\/api\/(?:shares|portal)\/[a-zA-Z0-9-]+\/renew/i, "/api/shares/[slug]/renew")
     .replace(/^\/api\/user\/agent-tokens\/[a-z0-9_-]+/i, "/api/user/agent-tokens/[id]")

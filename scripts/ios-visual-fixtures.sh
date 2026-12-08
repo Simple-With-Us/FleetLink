@@ -38,7 +38,19 @@ xcrun simctl bootstatus "$udid" -b
 xcrun simctl install "$udid" "$out/build/Build/Products/Debug-iphonesimulator/FleetLink.app"
 for fixture in redirect files uploading error create-redirect create-note create-files create-success; do
   SIMCTL_CHILD_FLEETLINK_FIXTURE="$fixture" xcrun simctl launch "$udid" online.fleetlink.ios
-  sleep 5
+  # Assert the fixture app is actually running before the screenshot, polling
+  # within the old fixed 5 second settle (now a timeout) instead of trusting
+  # the sleep alone.  A crashed fixture otherwise screenshots SpringBoard.
+  running=""
+  for attempt in 1 2 3 4 5; do
+    if xcrun simctl spawn "$udid" launchctl list | grep -q "online.fleetlink.ios"; then
+      running=1
+      break
+    fi
+    sleep 1
+  done
+  [[ -n "$running" ]] || { echo "Fixture $fixture: app is not running after launch."; exit 1; }
   xcrun simctl io "$udid" screenshot "$out/screenshots/$fixture.png"
+  [[ -s "$out/screenshots/$fixture.png" ]] || { echo "Fixture $fixture: screenshot is missing or empty."; exit 1; }
   xcrun simctl terminate "$udid" online.fleetlink.ios
 done

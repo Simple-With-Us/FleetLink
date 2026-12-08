@@ -15,6 +15,7 @@ Python 3.8+ standard library only.  Credentials are never printed.
 """
 import argparse
 import base64
+import difflib
 import getpass
 import hashlib
 import http.client
@@ -23,6 +24,7 @@ import mimetypes
 import math
 import os
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -40,9 +42,9 @@ DEFAULT_DOMAIN = "https://fleetlink.online"
 # download that does not match is deleted and never run.  The git SHA names a
 # commit that already published those bytes; it is an ancestor of the commit
 # that records it, because a commit cannot contain its own id.
-FLEETLINK_PINNED_GIT_SHA_DEFAULT = 'ea999c5d2cac9ff6ca1c25535813f8f6c21ca0cc'
+FLEETLINK_PINNED_GIT_SHA_DEFAULT = '951d5ecfbfaf0375798a38ea6ee0ebd8a150f481'
 FLEETLINK_INSTALLER_SHA256_DEFAULT = 'e8bf443e751ad50c5dd795c2348cdda28752afda9d9d42d55dd60deb5094d6ce'
-FLEETLINK_SKILL_MD_SHA256_DEFAULT = 'b7d58ec539b1279b730bc7f7774f3304cdd19d0fb47be1bbc42008bd830bced9'
+FLEETLINK_SKILL_MD_SHA256_DEFAULT = 'f1bdd822301a53a1afc5aae0669e49ca298702028d5c4a5237776539df801e83'
 
 TEXT_TYPES = {
     ".md": "text/markdown; charset=utf-8",
@@ -618,7 +620,7 @@ class Api:
         self.base = domain(args)
         self.header = resolve_auth(args) if auth else None
 
-    def request(self, method, path, body=None, data=None, headers=None, length=None):
+    def request(self, method, path, body=None, data=None, headers=None, length=None, timeout=None):
         url = path if path.startswith("http") else self.base + path
         h = {"Accept": "application/json", "User-Agent": "fleet-share/" + VERSION}
         if self.header:
@@ -631,8 +633,12 @@ class Api:
         if length is not None:
             h["Content-Length"] = str(length)
         req = urllib.request.Request(url, data=data, method=method, headers=h)
+        # Short default for JSON and control calls.  The long timeout is only
+        # for streamed file bodies, which are the calls that pass a length.
+        if timeout is None:
+            timeout = 600 if length is not None else 60
         try:
-            with urllib.request.urlopen(req, timeout=600) as res:
+            with urllib.request.urlopen(req, timeout=timeout) as res:
                 raw = res.read()
                 return json.loads(raw.decode() or "{}")
         except urllib.error.HTTPError as err:
@@ -644,6 +650,8 @@ class Api:
             raise CliError("{} (HTTP {})".format(message, err.code))
         except urllib.error.URLError as err:
             raise CliError("Could not reach {}: {}".format(self.base, err.reason))
+        except (TimeoutError, socket.timeout):
+            raise CliError("FleetLink request timed out.")
 
     def get(self, path):
         return self.request("GET", path)
@@ -694,13 +702,22 @@ def upload_file(api, slug, full, rel):
                 chunk = handle.read(part_size)
                 if not chunk:
                     break
-                result = api.request(
-                    "PUT",
-                    "/api/shares/{}/multipart/part/{}?upload={}&part={}".format(q(slug), qpath(rel), q(upload_id), part_number),
-                    data=chunk,
-                    headers={"Content-Type": "application/octet-stream"},
-                    length=len(chunk),
-                )
+                # One retry of the same part against the same upload, so a
+                # single dropped part does not discard the parts already sent.
+                result = None
+                for attempt in (1, 2):
+                    try:
+                        result = api.request(
+                            "PUT",
+                            "/api/shares/{}/multipart/part/{}?upload={}&part={}".format(q(slug), qpath(rel), q(upload_id), part_number),
+                            data=chunk,
+                            headers={"Content-Type": "application/octet-stream"},
+                            length=len(chunk),
+                        )
+                        break
+                    except CliError:
+                        if attempt == 2:
+                            raise
                 parts.append({"part_number": part_number, "etag": result["part"]["etag"]})
                 part_number += 1
     except CliError:
@@ -749,7 +766,14 @@ def collect_files(targets):
         elif os.path.isfile(target):
             files.append((target, os.path.basename(target)))
         else:
-            raise CliError("'{}' not found.".format(target))
+            message = "'{}' not found.".format(target)
+            # Bare paths mean upload, so a bare word that names no file is
+            # usually a mistyped command.  Suggest the closest one; the upload
+            # itself is unchanged and nothing extra runs.
+            close = difflib.get_close_matches(target, sorted(COMMANDS), n=1)
+            if close:
+                message += "  Did you mean `fleet-share {}`?".format(close[0])
+            raise CliError(message)
     if not files:
         raise CliError("Nothing to upload.")
     return files

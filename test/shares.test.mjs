@@ -304,3 +304,22 @@ test("pagination and search", async () => {
   const literal = await callJson(env, "GET", "/api/shares?q=%25", { auth: ada });
   assert.equal(literal.data.shares.length, 0);
 });
+
+test("share search can match visible owners, teams, and link destinations", async () => {
+  const { env, ada, bob } = await twoPeople();
+  const { data: { team } } = await callJson(env, "POST", "/api/teams", {
+    auth: ada, json: { name: "Design Guild" }
+  });
+  const made = await callJson(env, "POST", "/api/links", {
+    auth: ada,
+    json: { slug: "searchable-link", url: "https://example.com/architecture-notes", team_id: team.id }
+  });
+  assert.equal(made.status, 201);
+  for (const term of ["ADA", "Design Guild", "architecture-notes"]) {
+    const path = `/api/shares?q=${encodeURIComponent(term)}`;
+    const visible = await callJson(env, "GET", path, { auth: ada });
+    assert.deepEqual(visible.data.shares.map((share) => share.slug), ["searchable-link"]);
+    const hidden = await callJson(env, "GET", path, { auth: bob });
+    assert.deepEqual(hidden.data.shares, []);
+  }
+});

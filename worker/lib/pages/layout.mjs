@@ -48,6 +48,8 @@ function navLinks(principal, active, heroBrand = false) {
  */
 export function page(env, { title, body, head = "", principal = null, active = null, scripts = [], bodyClass = "", fullBleed = false, heroBrand = false }) {
   const scriptTags = scripts.map((name) => `<script src="/assets/${name}?v=${ASSET_VERSION}" defer></script>`).join("");
+  const noScript = scripts.length ? `<noscript><p class="notice warn">FleetLink needs JavaScript for this page.&#160; Turn it on, then reload.</p></noscript>` : "";
+  const toastHost = scripts.length ? `<div id="toast"><div id="toast-status" role="status" aria-live="polite"></div><div id="toast-alert" role="alert"></div></div>` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -65,10 +67,12 @@ export function page(env, { title, body, head = "", principal = null, active = n
 ${head}
 </head>
 <body class="${escapeHtml(bodyClass)}">
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">Skip To Content</a>
 <header class="top${principal ? "" : " is-public"}${heroBrand ? " is-hero" : ""}"><div class="bar"><a class="brand" href="/">${BRAND_FILES["fleetlink-wordmark.png"] ? `<picture class="brand-wordmark-picture"><source type="image/webp" srcset="/assets/fleetlink-wordmark.webp?v=${ASSET_VERSION}"><img class="brand-wordmark" src="/assets/fleetlink-wordmark.png?v=${ASSET_VERSION}" alt="FleetLink" width="160" height="34"></picture>` : `${logoImg(64)}<span class="brand-text">FleetLink</span>`}</a><nav aria-label="Main">${navLinks(principal, active, heroBrand)}</nav></div></header>
-<main id="main"${fullBleed ? "" : ' class="wrap"'}>${body}</main>
-<footer class="foot"><div class="bar"><a class="brand" href="/">${BRAND_FILES["fleetlink-wordmark.png"] ? `<img class="brand-wordmark" src="/assets/fleetlink-wordmark.png?v=${ASSET_VERSION}" alt="FleetLink" width="160" height="34">` : `${logoImg(64)}FleetLink`}</a><nav aria-label="Footer">${principal || heroBrand ? '<a href="/dashboard">Dashboard</a>' : ""}${heroBrand ? "" : '<a href="/#features">Features</a>'}<a href="/agents">Agents</a>${heroBrand ? "" : '<a href="/#guide">Help</a>'}<a class="mail-icon" href="mailto:support@fleetlink.online" aria-label="Email support" title="Email support"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a></nav><nav aria-label="Legal" class="legal"><a href="/privacy">Privacy</a></nav></div></footer>
+${noScript}
+<main id="main" tabindex="-1"${fullBleed ? "" : ' class="wrap"'}>${body}</main>
+<footer class="foot"><div class="bar"><a class="brand" href="/">${BRAND_FILES["fleetlink-wordmark.png"] ? `<picture class="brand-wordmark-picture"><source type="image/webp" srcset="/assets/fleetlink-wordmark.webp?v=${ASSET_VERSION}"><img class="brand-wordmark" src="/assets/fleetlink-wordmark.png?v=${ASSET_VERSION}" alt="FleetLink" width="160" height="34"></picture>` : `${logoImg(64)}FleetLink`}</a><nav aria-label="Footer">${principal || heroBrand ? '<a href="/dashboard">Dashboard</a>' : ""}${heroBrand ? "" : '<a href="/#features">Features</a>'}<a href="/agents">Agents</a>${heroBrand ? "" : '<a href="/#guide">Help</a>'}<a class="mail-icon" href="mailto:support@fleetlink.online" aria-label="Email support" title="Email support"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a></nav><nav aria-label="Legal" class="legal"><a href="/privacy">Privacy</a></nav></div></footer>
+${toastHost}
 ${scriptTags}
 </body>
 </html>`;

@@ -1,7 +1,7 @@
 /** Routes for a person's own account: passkeys, sessions, profile, tokens, and teams. */
 import { z } from "zod";
 import { audit } from "../audit.mjs";
-import { parseAgentLimits } from "../auth.mjs";
+import { assertSameOrigin, parseAgentLimits } from "../auth.mjs";
 import { BotLimitsBody } from "./bots.mjs";
 import { first, now, run } from "../db.mjs";
 import { ensureFleetOwner } from "../fleet.mjs";
@@ -48,7 +48,11 @@ async function principalSummary(ctx, principal) {
 async function logout(ctx) {
   const { request, env } = ctx;
   const bearer = (request.headers.get("authorization") || "").match(/^Bearer\s+([0-9a-f]{64})\s*$/i)?.[1];
-  await deleteSessionByToken(env, bearer || cookie(request, SESSION_COOKIE));
+  const session = bearer || cookie(request, SESSION_COOKIE);
+  // A cookie sign-out is a cookie-authenticated write like any other:  only
+  // this host may ask for it.  A bearer sign-out is not ambient and skips it.
+  if (!bearer && session) assertSameOrigin(request, { viaCookie: true });
+  await deleteSessionByToken(env, session);
   const headers = { "Set-Cookie": clearSessionCookieHeader() };
   if (request.method === "POST" && (wantsJson(request) || bearer || new URL(request.url).pathname.startsWith("/api/"))) {
     return json({ ok: true }, 200, headers);

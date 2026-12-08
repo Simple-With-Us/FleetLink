@@ -234,6 +234,24 @@ test("cookie-authenticated writes need a same-origin Origin header; bearer write
   assert.equal(reads.status, 200);
 });
 
+test("cookie sign-out needs a same-origin Origin; bearer sign-out does not", async () => {
+  const env = await makeEnv();
+  const ada = await signUp(env, "Ada", { web: true });
+  assert.ok(ada.cookie);
+  const crossSite = await callJson(env, "POST", "/api/auth/logout", { auth: { cookie: ada.cookie }, origin: "https://evil.example", json: {} });
+  assert.equal(crossSite.status, 403);
+  assert.equal((await callJson(env, "GET", "/api/me", { auth: { cookie: ada.cookie } })).status, 200);
+  const noOrigin = await callJson(env, "POST", "/api/auth/logout", { auth: { cookie: ada.cookie }, origin: false, json: {} });
+  assert.equal(noOrigin.status, 403);
+  const sameSite = await callJson(env, "POST", "/api/auth/logout", { auth: { cookie: ada.cookie }, json: {} });
+  assert.equal(sameSite.status, 200);
+  assert.equal((await callJson(env, "GET", "/api/me", { auth: { cookie: ada.cookie } })).status, 401);
+  // A bearer session signs out with no Origin at all, as before.
+  const bob = await signUp(env, "Bob");
+  assert.equal((await callJson(env, "POST", "/api/auth/logout", { auth: bob, json: {} })).status, 200);
+  assert.equal((await callJson(env, "GET", "/api/me", { auth: bob })).status, 401);
+});
+
 test("passkeys can be added, renamed, and removed, but not the last one", async () => {
   const env = await makeEnv();
   const ada = await signUp(env, "Ada");
