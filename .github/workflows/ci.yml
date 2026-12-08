@@ -99,7 +99,8 @@ jobs:
           for f in scripts/ios-ship-testflight.sh scripts/ios-install-appstore-profiles.sh \
                    scripts/ios-prepare-signing.sh scripts/ios-scheduled-ship-gate.sh \
                    scripts/ios-fleet-pin.sh scripts/ios-fleet/ship-testflight.sh \
-                   scripts/ios-fleet/test-fixed-version.sh; do
+                   scripts/ios-fleet/test-fixed-version.sh \
+                   scripts/ios-fleet/test-sentry-cli-version-guard.sh; do
             bash -n "$f"
           done
       - name: Scheduled ship gate decisions
@@ -112,6 +113,8 @@ jobs:
         run: bash scripts/ios-fleet/test-asc-credentials.sh
       - name: Fixed-version ship selection
         run: bash scripts/ios-fleet/test-fixed-version.sh
+      - name: Sentry CLI version guard
+        run: bash scripts/ios-fleet/test-sentry-cli-version-guard.sh
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
