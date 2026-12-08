@@ -1,7 +1,7 @@
 # sha256 pin for the in-repo iOS ship tooling in scripts/ios-fleet.
 # GitHub-hosted macos-latest ships from this copy, not /Users/jay/apps/ios-fleet.
 # Refresh with: bash scripts/ios-fleet-pin.sh --update  (then land it in a PR)
-dc4c6784caad67159ba7f0bee667b5be169d3bb351ac50e99d500e57123ff45c  ship-testflight.sh
+f8a7423c3b0aa6c4e24ac5a19aeac10300b7bd0cb8136d1898e826ab53254999  ship-testflight.sh
 00167dd4d1d8108f51af3783e8a222ce9f710dad626052c843d8738b74689bf4  asc-api.mjs
 95435f6a814d51fd002c679f55a5d0239478f2c6c2eed35a35f62f975d17c4d0  asc-key.mjs
 e6ea34afe85e63e019489f9e4e30a341a015f423865105ea0c271ffb7b102e7d  shared-build.mjs
