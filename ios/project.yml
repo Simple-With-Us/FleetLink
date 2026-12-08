@@ -179,7 +179,8 @@ targets:
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.item" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" OR
                   ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text"
-                ).@count > 0
+                ).@count > 0 OR
+                $item.attributedContentText != nil
               ).@count > 0
 
   FleetLinkTests:
