@@ -2,11 +2,19 @@
 
 # FleetLink
 
-Share a file, a folder, or a short link that expires on its own.  FleetLink is a multi-user service on Cloudflare Workers: people sign in with passkeys, agents act through their own API tokens, teams share a space for links, and every share has an owner who controls it.
+FleetLink lets you share a file, folder, or short link that expires on its own.  Choose an expiry and, when needed, a password; the owner can renew or remove the share.  People sign in with passkeys, while agents use individually scoped API tokens.
 
 - **Primary domain:** `https://fleetlink.online` (share links are minted here)
 - **Mirror:** `https://fleetlink.app` (same worker)
 - **License:** Apache License 2.0
+
+## Screenshots
+
+[FleetLink product page](https://simplewithus.com/fleetlink/) for platform availability and more context.
+
+<img src="https://raw.githubusercontent.com/Simple-With-Us/Simple-With-Us/80606665506490320bd66b50dd3ef053a13632b2/assets/screenshots/fleetlink/landing-hero.webp" width="760" alt="FleetLink dashboard listing live shares with their owner, team, and expiry">
+
+Every share carries its owner, its team, and the day it expires. Reference capture; interface details may have changed.
 
 ## How It Works
 
