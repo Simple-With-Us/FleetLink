@@ -12,9 +12,9 @@ FleetLink lets you share a file, folder, or short link that expires on its own.Â
 
 [FleetLink product page](https://simplewithus.com/fleetlink/) for platform availability and more context.
 
-<img src="https://raw.githubusercontent.com/Simple-With-Us/Simple-With-Us/80606665506490320bd66b50dd3ef053a13632b2/assets/screenshots/fleetlink/landing-hero.webp" width="760" alt="FleetLink dashboard listing live shares with their owner, team, and expiry">
+<img src="https://raw.githubusercontent.com/Simple-With-Us/Simple-With-Us/80606665506490320bd66b50dd3ef053a13632b2/assets/screenshots/fleetlink/landing-hero.webp" width="760" alt="FleetLink landing page with a preview of the live shares dashboard">
 
-Every share carries its owner, its team, and the day it expires. Reference capture; interface details may have changed.
+The dashboard preview shows example shares with owner, team, and expiry badges. Reference capture; interface details may have changed.
 
 ## How It Works
 
