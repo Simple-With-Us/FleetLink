@@ -84,7 +84,7 @@ function limitFields() {
       label: "Admin: max file size (MB)",
       describe: "Largest single file an admin or bot can upload.  Default 1024 MB.",
       default: () => 1024,
-      parse: (v) => wholeNumber("admin_max_file_mb", v, 1, 5000)
+      parse: (v) => wholeNumber("admin_max_file_mb", v, 1, 100_000)
     },
     admin_max_share_mb: {
       label: "Admin: max share size (MB)",
