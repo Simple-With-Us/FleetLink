@@ -80,15 +80,9 @@ async function health(env) {
   }
   const hit = healthCache.get(key);
   if (hit?.body && Date.now() - hit.at < HEALTH_CACHE_MS) return json(hit.body, 200, hit.headers);
-  if (!hit?.pending) {
-    const pending = probeHealth(env).then((result) => {
-      if (result.ok) healthCache.set(key, { at: Date.now(), body: result.body, headers: result.headers });
-      else healthCache.delete(key);
-      return result;
-    });
-    healthCache.set(key, { ...(hit || {}), pending });
-  }
-  const result = await healthCache.get(key).pending;
+  const result = await probeHealth(env);
+  if (result.ok) healthCache.set(key, { at: Date.now(), body: result.body, headers: result.headers });
+  else healthCache.delete(key);
   return json(result.body, result.status, result.headers);
 }
 
