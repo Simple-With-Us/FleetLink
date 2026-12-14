@@ -41,10 +41,13 @@ router.on("GET", "/api/shortcut/download", () => shortcutResponse());
 
 const SUBDOMAIN_EXCEPTIONS = new Set(["www", "api", "admin", "portal"]);
 
-// A healthy answer is reused for a few seconds per isolate, and concurrent
-// checks share one probe, so a health-check loop costs no storage listing
-// per hit.  Only success is cached:  a failure is always re-probed, and the
-// schema can never report stale past the short window.
+// A healthy answer is reused for a few seconds per isolate, so a
+// health-check loop costs no storage listing per hit.  Only the settled
+// result is cached, never the probe promise:  a promise created by one
+// request can never settle in a later one (Sentry FLEETLINK-6), so a check
+// that finds no fresh answer runs its own probe inside its own request.
+// Only success is cached:  a failure is always re-probed, and the schema
+// can never report stale past the short window.
 const HEALTH_CACHE_MS = 5_000;
 const healthCache = new WeakMap();
 
@@ -80,15 +83,9 @@ async function health(env) {
   }
   const hit = healthCache.get(key);
   if (hit?.body && Date.now() - hit.at < HEALTH_CACHE_MS) return json(hit.body, 200, hit.headers);
-  if (!hit?.pending) {
-    const pending = probeHealth(env).then((result) => {
-      if (result.ok) healthCache.set(key, { at: Date.now(), body: result.body, headers: result.headers });
-      else healthCache.delete(key);
-      return result;
-    });
-    healthCache.set(key, { ...(hit || {}), pending });
-  }
-  const result = await healthCache.get(key).pending;
+  const result = await probeHealth(env);
+  if (result.ok) healthCache.set(key, { at: Date.now(), body: result.body, headers: result.headers });
+  else healthCache.delete(key);
   return json(result.body, result.status, result.headers);
 }
 

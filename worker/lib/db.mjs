@@ -1,28 +1,49 @@
 import { MIGRATIONS, splitStatements } from "./schema.mjs";
 
 const ready = new WeakMap();
+const inflight = new WeakMap();
 
 export function now() {
   return Math.floor(Date.now() / 1000);
 }
 
 /**
- * Apply pending migrations once per isolate and database binding.  A failed
- * attempt is forgotten so the next request retries it.
+ * Apply pending migrations once per isolate and database binding.
+ *
+ * Only two things are remembered, and neither is a settled promise:  the
+ * settled schema version (a plain number) and, while a migration is
+ * running, its in-flight promise.  The in-flight promise is shared only
+ * by requests that are alive at the same time — every caller awaits it,
+ * so it always settles inside the lifecycle of the request that created
+ * it — and it is deleted the moment it settles.  A promise that outlives
+ * its request can never settle in a later one (the Workers
+ * handle_cross_request_promise_resolution posture behind Sentry
+ * FLEETLINK-6), so nothing promise-shaped may cross a request boundary:
+ * a later request either reads the settled version or starts a migration
+ * of its own.  A failed attempt records nothing, so the next request
+ * retries it.
  */
 export function ensureSchema(db) {
   if (!db) return Promise.reject(new Error("D1 binding DB is missing."));
-  let pending = ready.get(db);
+  const settled = ready.get(db);
+  if (settled !== undefined) return Promise.resolve(settled);
+  let pending = inflight.get(db);
   if (!pending) {
-    pending = migrate(db).catch((err) => {
-      ready.delete(db);
-      throw err;
-    });
-    ready.set(db, pending);
+    pending = migrate(db).then(
+      (version) => {
+        inflight.delete(db);
+        ready.set(db, version);
+        return version;
+      },
+      (err) => {
+        inflight.delete(db);
+        throw err;
+      }
+    );
+    inflight.set(db, pending);
   }
   return pending;
 }
-
 async function currentVersion(db) {
   const row = await db.prepare("SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations").first();
   return Number(row?.v ?? 0);
