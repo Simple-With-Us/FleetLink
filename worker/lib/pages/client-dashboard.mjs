@@ -3,7 +3,7 @@ export const DASHBOARD_JS = String.raw`
 (function () {
   "use strict";
   var FL = window.FL, h = FL.h;
-  var state = { me: null, teams: [], next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", loadedQuery: "", selected: new Set(), traffic: new Map() };
+  var state = { me: null, teams: [], scopePicked: false, next: null, allShares: [], sortKey: null, sortDir: "asc", filterChip: "all", loadedQuery: "", selected: new Set(), traffic: new Map() };
   var root = document.getElementById("dashboard");
   if (!root) return;
   var isAdmin = root.dataset.admin === "1";
@@ -54,7 +54,12 @@ export const DASHBOARD_JS = String.raw`
     if (state.me && state.me.bots && state.me.bots.count) scope.append(h("option", { value: "bots", text: "My Bots' Shares" }));
     state.teams.forEach(function (t) { scope.append(h("option", { value: "team:" + t.id, text: "Team: " + t.name })); });
     if (isAdmin) scope.append(h("option", { value: "all", text: "Everyone (Admin)" }));
-    if (keep) scope.value = keep;
+    // Default view (FL-83): a viewer who belongs to a team lands on the team
+    // scope, not only their own shares.  A scope the viewer picked themselves
+    // is kept, and "mine" stays the fallback for teamless viewers.
+    if (state.scopePicked && keep) scope.value = keep;
+    else if (state.teams.length) scope.value = "teams";
+    if (!scope.value) scope.value = "mine";
     document.querySelectorAll("select[data-teams]").forEach(function (s) { teamOptions(s, true); });
     document.querySelectorAll("select[data-teams-required]").forEach(function (s) { teamOptions(s, true, "No team"); });
     if (state.me && state.me.user && state.me.user.default_team_id) {
@@ -1081,7 +1086,7 @@ export const DASHBOARD_JS = String.raw`
   }
 
   // Wire up
-  document.getElementById("share-scope").addEventListener("change", function () { loadShares(false).catch(FL.fail); loadAnalytics().catch(FL.fail); });
+  document.getElementById("share-scope").addEventListener("change", function () { state.scopePicked = true; loadShares(false).catch(FL.fail); loadAnalytics().catch(FL.fail); });
   document.getElementById("share-search").addEventListener("submit", function (e) { e.preventDefault(); loadShares(false); });
   document.getElementById("share-retry").addEventListener("click", function () { loadShares(retryAppend); });
   document.getElementById("share-more").addEventListener("click", function () { loadShares(true).catch(FL.fail); });
