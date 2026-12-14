@@ -7,20 +7,23 @@ export function now() {
 }
 
 /**
- * Apply pending migrations once per isolate and database binding.  A failed
- * attempt is forgotten so the next request retries it.
+ * Apply pending migrations once per isolate and database binding, and
+ * remember only the settled schema version.  The migration promise itself
+ * is never cached:  a promise created by one request can never settle in a
+ * later one (the Workers handle_cross_request_promise_resolution posture
+ * behind Sentry FLEETLINK-6), so a request that finds no settled version
+ * runs its own migration and awaits it inside its own lifecycle.
+ * Migrations are idempotent and already tolerate a concurrent isolate
+ * applying the same one first, so two requests racing a cold isolate are
+ * safe.  A failed attempt records nothing, so the next request retries it.
  */
-export function ensureSchema(db) {
-  if (!db) return Promise.reject(new Error("D1 binding DB is missing."));
-  let pending = ready.get(db);
-  if (!pending) {
-    pending = migrate(db).catch((err) => {
-      ready.delete(db);
-      throw err;
-    });
-    ready.set(db, pending);
-  }
-  return pending;
+export async function ensureSchema(db) {
+  if (!db) throw new Error("D1 binding DB is missing.");
+  const settled = ready.get(db);
+  if (settled !== undefined) return settled;
+  const version = await migrate(db);
+  ready.set(db, version);
+  return version;
 }
 
 async function currentVersion(db) {
